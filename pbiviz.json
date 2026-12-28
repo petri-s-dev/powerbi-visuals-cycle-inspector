@@ -1,0 +1,24 @@
+{
+  "visual": {
+    "name": "cycleInspector",
+    "displayName": "Cycle Inspector",
+    "guid": "cycleInspector_37739574752F467FAC3C3B3414BCF46A",
+    "visualClassName": "Visual",
+    "version": "1.0.0.0",
+    "description": "Discover frequency patterns in numerical data",
+    "supportUrl": "https://github.com/petri-s-dev",
+    "gitHubUrl": "https://github.com/petri-s-dev"
+  },
+  "apiVersion": "5.11.2",
+  "author": {
+    "name": "petri-s-dev",
+    "email": "roszczif4@mozmail.com"
+  },
+  "assets": { "icon": "assets/icon.png" },
+  "externalJS": [],
+  "style": "style/visual.less",
+  "capabilities": "capabilities.json",
+  "dependencies": null,
+  "stringResources": [],
+  "version": "1.0.0.0"
+}

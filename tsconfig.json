@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "allowJs": false,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "target": "es2022",
+    "sourceMap": true,
+    "module": "esnext",
+    "moduleResolution": "node",
+    "outDir": ".tmp/typescript",
+    "strict": false,
+    "declaration": false,
+    "lib": ["es2022", "dom"],
+    "types": [],
+    "skipLibCheck": true
+  },
+  "files": ["./src/visual.ts", "./src/typings.d.ts"],
+  "exclude": ["node_modules", "test", ".tmp", "dist"]
+}

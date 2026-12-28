@@ -1,0 +1,494 @@
+{
+  "dataRoles": [
+    {
+      "displayName": "Timestamp",
+      "name": "date",
+      "kind": "Grouping",
+      "description": "Date or DateTime column with regularly spaced observations."
+    },
+    {
+      "displayName": "Sample Index",
+      "name": "sampleIndex",
+      "kind": "Grouping",
+      "description": "Integer sample position for regularly spaced values without timestamps.",
+      "preferredTypes": [
+        {
+          "integer": true
+        }
+      ]
+    },
+    {
+      "displayName": "Value",
+      "name": "value",
+      "kind": "Measure",
+      "description": "Add one or two numeric measures to compare spectra.",
+      "preferredTypes": [
+        {
+          "numeric": true
+        },
+        {
+          "integer": true
+        }
+      ]
+    }
+  ],
+  "dataViewMappings": [
+    {
+      "conditions": [
+        {
+          "date": {
+            "min": 1,
+            "max": 1
+          },
+          "sampleIndex": {
+            "max": 0
+          },
+          "value": {
+            "max": 2
+          }
+        }
+      ],
+      "categorical": {
+        "categories": {
+          "for": {
+            "in": "date"
+          },
+          "dataReductionAlgorithm": {
+            "top": {
+              "count": 10000
+            }
+          }
+        },
+        "values": {
+          "select": [
+            {
+              "for": {
+                "in": "value"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "conditions": [
+        {
+          "date": {
+            "max": 0
+          },
+          "sampleIndex": {
+            "min": 1,
+            "max": 1
+          },
+          "value": {
+            "max": 2
+          }
+        }
+      ],
+      "categorical": {
+        "categories": {
+          "for": {
+            "in": "sampleIndex"
+          },
+          "dataReductionAlgorithm": {
+            "top": {
+              "count": 10000
+            }
+          }
+        },
+        "values": {
+          "select": [
+            {
+              "for": {
+                "in": "value"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "objects": {
+    "processing": {
+      "displayName": "Signal Processing",
+      "properties": {
+        "logTransform": {
+          "displayName": "Compress large values (log1p)",
+          "type": {
+            "bool": true
+          }
+        },
+        "detrendWindow": {
+          "displayName": "Detrend Rolling Window (samples)",
+          "type": {
+            "numeric": true
+          }
+        },
+          "detrendMode": {
+            "displayName": "Detrending",
+            "type": {
+              "text": true
+            }
+          },
+        "welchSegmentLength": {
+          "displayName": "Welch Segment Length",
+          "type": {
+            "numeric": true
+          }
+        },
+        "welchOverlap": {
+          "displayName": "Welch Overlap (0-0.9)",
+          "type": {
+            "numeric": true
+          }
+        }
+      }
+    },
+    "spectrum": {
+      "displayName": "Spectrum Display",
+      "properties": {
+        "minPeriod": {
+          "displayName": "Min Samples per Cycle",
+          "type": {
+            "numeric": true
+          }
+        },
+        "maxPeriod": {
+          "displayName": "Max Samples per Cycle",
+          "type": {
+            "numeric": true
+          }
+        },
+        "maxPower": {
+          "displayName": "Max Vertical Axis (0 = Auto)",
+          "type": {
+            "numeric": true
+          }
+        },
+        "logXAxis": {
+          "displayName": "Logarithmic Period Scale",
+          "type": {
+            "bool": true
+          }
+        },
+        "normalizePower": {
+          "displayName": "Normalize Power (0–100%)",
+          "type": {
+            "bool": true
+          }
+        },
+        "colorHarmonics": {
+          "displayName": "Color Harmonics Together",
+          "type": {
+            "bool": true
+          }
+        },
+        "calendarSuggestions": {
+          "displayName": "Suggest fixed-day calendar fits",
+          "type": {
+            "bool": true
+          }
+        },
+        "powerScale": {
+          "displayName": "Power Scale",
+          "type": {
+            "enumeration": [
+              {
+                "value": "sqrt",
+                "displayName": "Square root"
+              },
+              {
+                "value": "linear",
+                "displayName": "Linear"
+              },
+              {
+                "value": "log",
+                "displayName": "Logarithmic (dB)"
+              }
+            ]
+          }
+        },
+        "focusDominant": {
+          "displayName": "Initially Zoom to Dominant Family",
+          "type": {
+            "bool": true
+          }
+        },
+        "zoomSlider": {
+          "displayName": "Show Zoom Slider",
+          "type": {
+            "bool": true
+          }
+        }
+      }
+    },
+    "time": {
+      "displayName": "Time Model",
+      "properties": {
+        "unit": {
+          "displayName": "Display Unit",
+          "type": {
+            "enumeration": [
+              {
+                "value": "days",
+                "displayName": "Days"
+              },
+              {
+                "value": "seconds",
+                "displayName": "Seconds"
+              },
+              {
+                "value": "milliseconds",
+                "displayName": "Milliseconds"
+              },
+              {
+                "value": "microseconds",
+                "displayName": "Microseconds"
+              },
+              {
+                "value": "minutes",
+                "displayName": "Minutes"
+              },
+              {
+                "value": "hours",
+                "displayName": "Hours"
+              },
+              {
+                "value": "weeks",
+                "displayName": "Weeks"
+              },
+              {
+                "value": "samples",
+                "displayName": "Samples"
+              },
+              {
+                "value": "custom",
+                "displayName": "Custom"
+              }
+            ]
+          }
+        },
+        "sampleInterval": {
+          "displayName": "Interval per Index Step",
+          "type": {
+            "numeric": true
+          }
+        },
+        "customLabel": {
+          "displayName": "Custom Unit Label",
+          "type": {
+            "text": true
+          }
+        },
+        "customSeconds": {
+          "displayName": "Seconds per Custom Unit (0 = Unspecified)",
+          "type": {
+            "numeric": true
+          }
+        },
+        "intervalUnit": {
+          "displayName": "Index Interval Unit",
+          "type": {
+            "enumeration": [
+              {
+                "value": "days",
+                "displayName": "Days"
+              },
+              {
+                "value": "seconds",
+                "displayName": "Seconds"
+              },
+              {
+                "value": "milliseconds",
+                "displayName": "Milliseconds"
+              },
+              {
+                "value": "microseconds",
+                "displayName": "Microseconds"
+              },
+              {
+                "value": "minutes",
+                "displayName": "Minutes"
+              },
+              {
+                "value": "hours",
+                "displayName": "Hours"
+              },
+              {
+                "value": "weeks",
+                "displayName": "Weeks"
+              },
+              {
+                "value": "custom",
+                "displayName": "Custom"
+              }
+            ]
+          }
+        },
+        "timestampMode": {
+          "displayName": "Timestamp Interpretation",
+          "type": {
+            "enumeration": [
+              {
+                "value": "auto",
+                "displayName": "Auto (calendar for midnight dates)"
+              },
+              {
+                "value": "calendar",
+                "displayName": "Calendar dates"
+              },
+              {
+                "value": "elapsed",
+                "displayName": "Elapsed time"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "preparation": {
+      "displayName": "Data Preparation",
+      "properties": {
+        "timeBasis": {
+          "displayName": "Time Basis",
+          "type": {
+            "enumeration": [
+              {
+                "value": "calendar",
+                "displayName": "Calendar / elapsed time"
+              },
+              {
+                "value": "business",
+                "displayName": "Business days (Mon–Fri)"
+              }
+            ]
+          }
+        },
+        "duplicates": {
+          "displayName": "Repeated Positions",
+          "type": {
+            "enumeration": [
+              {
+                "value": "reject",
+                "displayName": "Report and stop"
+              },
+              {
+                "value": "sum",
+                "displayName": "Sum"
+              },
+              {
+                "value": "mean",
+                "displayName": "Mean"
+              },
+              {
+                "value": "min",
+                "displayName": "Minimum"
+              },
+              {
+                "value": "max",
+                "displayName": "Maximum"
+              }
+            ]
+          }
+        },
+        "gaps": {
+          "displayName": "Missing Samples",
+          "type": {
+            "enumeration": [
+              {
+                "value": "reject",
+                "displayName": "Report and stop"
+              },
+              {
+                "value": "zero",
+                "displayName": "Fill with zero"
+              },
+              {
+                "value": "interpolate",
+                "displayName": "Linear interpolation"
+              },
+              {
+                "value": "exclude",
+                "displayName": "Exclude incomplete segments"
+              }
+            ]
+          }
+        },
+        "holidays": {
+          "displayName": "Excluded Holidays (YYYY-MM-DD, comma separated)",
+          "type": {
+            "text": true
+          }
+        },
+        "expectedInterval": {
+          "displayName": "Timestamp Interval (0 = Infer)",
+          "type": {
+            "numeric": true
+          }
+        },
+        "maxInterpolationGap": {
+          "displayName": "Maximum Interpolation Gap (samples)",
+          "type": {
+            "numeric": true
+          }
+        },
+        "expectedUnit": {
+          "displayName": "Timestamp Interval Unit",
+          "type": {
+            "enumeration": [
+              {
+                "value": "days",
+                "displayName": "Days"
+              },
+              {
+                "value": "seconds",
+                "displayName": "Seconds"
+              },
+              {
+                "value": "milliseconds",
+                "displayName": "Milliseconds"
+              },
+              {
+                "value": "microseconds",
+                "displayName": "Microseconds"
+              },
+              {
+                "value": "minutes",
+                "displayName": "Minutes"
+              },
+              {
+                "value": "hours",
+                "displayName": "Hours"
+              },
+              {
+                "value": "weeks",
+                "displayName": "Weeks"
+              },
+              {
+                "value": "custom",
+                "displayName": "Custom"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "setup": {
+      "displayName": "Data Setup",
+      "properties": {
+        "confirmation": {
+          "displayName": "Confirmed Setup",
+          "type": {
+            "text": true
+          }
+        }
+      }
+    }
+  },
+  "privileges": [
+    {
+      "name": "ExportContent",
+      "essential": false
+    }
+  ]
+}

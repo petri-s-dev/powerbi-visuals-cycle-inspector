@@ -1,0 +1,40 @@
+{
+  "name": "powerbi-visuals-cycle-inspector",
+  "description": "Power BI custom visual for discovering frequency patterns in numerical data",
+  "version": "1.0.0.0",
+  "license": "MIT",
+  "scripts": {
+    "pbiviz": "pbiviz",
+    "start": "pbiviz start",
+    "package": "pbiviz package",
+    "lint": "npx eslint .",
+    "test": "jest",
+    "check:dev-bundle": "node scripts/check-dev-bundle.js",
+    "generate:sample": "node scripts/generate-sample-crm.js",
+    "generate:sample:regular": "node scripts/generate-sample-crm.js --regular"
+  },
+  "dependencies": {
+    "@types/d3": "7.4.3",
+    "d3": "^7.9.0",
+    "powerbi-visuals-api": "5.11.2",
+    "powerbi-visuals-utils-formattingmodel": "6.0.4",
+    "powerbi-visuals-utils-tooltiputils": "^7.1.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.8.0",
+    "eslint": "^9.11.1",
+    "eslint-plugin-powerbi-visuals": "^1.0.0",
+    "jest": "^30.5.2",
+    "powerbi-visuals-tools": "7.2.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "5.5.4"
+  },
+  "overrides": {
+    "glob": "14.0.9",
+    "minimatch": "11.0.29",
+    "webpack": "5.105.4",
+    "uuid": "11.1.1",
+    "websocket-driver": "0.8.3"
+  }
+}
