@@ -48,7 +48,7 @@ For two aligned series, explore cross-spectral density, magnitude-squared cohere
 
 ## Chunked ingestion and larger data
 
-Power BI caps the DataView delivered to one visual and does not pass millions of rows in a single update. The current categorical mappings use `top: { "count": 10000 }`, the prepared uniform grid is capped by `MAX_SLOTS` at 100,000 slots, and a partial data segment currently blocks analysis. `dataViewLifecycle.ts` does not yet accumulate chunks.
+Power BI caps the DataView delivered to one visual and does not pass millions of rows in a single update. The current categorical mappings use `top: { "count": 10000 }`, the prepared uniform grid is capped by `MAX_SLOTS` at 100,000 slots, and a partial data segment currently blocks analysis. `src/analysis/dataViewLifecycle.ts` does not yet accumulate chunks.
 
 A proposed chunked-ingestion change would use a windowed mapping and `host.fetchMoreData` to accumulate segments up to the host's row and size limits. At 8 kHz mono, the current 10,000-row ceiling is approximately 1.25 seconds of audio; larger sensor logs and audio need an explicit ingestion design rather than an FFT-only solution.
 

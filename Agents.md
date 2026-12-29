@@ -16,6 +16,11 @@
 
 - `src/visual.ts` — Main visual lifecycle (`constructor`, `update`, `getFormattingModel`)
 - `src/settings.ts` — Formatting pane settings using `powerbi-visuals-utils-formattingmodel`
+- `src/analysis/` — DataView extraction, time preparation, Fourier calculations, and cycle mathematics
+- `src/spectrum/` — Spectrum state, chart rendering, families, and zoom
+- `src/inspector/` — Cycle inspector and time views
+- `src/ui/` — Setup/settings panels and shared DOM/host helpers
+- `test/` — Tests mirroring the source feature folders
 - `capabilities.json` — Defines dataRoles, dataViewMappings, and formatting pane objects
 - `pbiviz.json` — Visual metadata, API version, and external JS/CSS references
 - `style/visual.less` — Scoped visual styles
@@ -44,7 +49,7 @@
 
 Detailed rules, code anchors and host QA checklists live in [plan/ui-style-guide.md](plan/ui-style-guide.md). It tags rules **`[Cert]`** (AppSource requirement), **`[Host/QA]`** (submission test, policy rule or Microsoft native-visual guideline) or **`[Fobi UI]`** (local convention / accessibility best practice). Never enforce `[Fobi UI]` pixel values globally or redesign screens users already like to satisfy them.
 
-- **Theme Tokens & Contrast:** Extend the existing `--fobi-*` tokens, `resolveThemeColors`/`applyThemeColors` (`src/chartHelpers.ts`), `.fobi-dark-theme` and `.fobi-high-contrast` — never introduce a parallel variable naming scheme. Keep text on opaque themed surfaces (or `color-mix` blends against `surface`, not gray alpha washes) and verify ≥4.5:1 text / ≥3:1 graphical contrast (`[Fobi UI]`) on final composited colors in light and dark report themes (`foregroundNeutralSecondary`/`muted` is not automatically compliant). Never use `hyperlink` for non-link lines, bars or accents in high contrast, and avoid literal hue words ("Gray"/"Blue") in legends for token-colored marks.
+- **Theme Tokens & Contrast:** Extend the existing `--fobi-*` tokens, `resolveThemeColors`/`applyThemeColors` (`src/spectrum/chartHelpers.ts`), `.fobi-dark-theme` and `.fobi-high-contrast` — never introduce a parallel variable naming scheme. Keep text on opaque themed surfaces (or `color-mix` blends against `surface`, not gray alpha washes) and verify ≥4.5:1 text / ≥3:1 graphical contrast (`[Fobi UI]`) on final composited colors in light and dark report themes (`foregroundNeutralSecondary`/`muted` is not automatically compliant). Never use `hyperlink` for non-link lines, bars or accents in high contrast, and avoid literal hue words ("Gray"/"Blue") in legends for token-colored marks.
 - **High Contrast:** Keep Power BI host high contrast (`colorPalette.isHighContrast`) and CSS `@media (forced-colors: active)` separate — both must be verified. In host high contrast use `foreground` for text/lines/marks, `background` for surfaces and outlined fills, and `foregroundSelected` for selected/active elements. Draw thick outlined shapes with `background` fill and ≥2px `foreground` stroke, distinguish series by dashes/markers, use ~40% `foreground` opacity sparingly, and dim non-highlighted marks to ~40% when something is highlighted (do not force HC `opacity: 1 !important`).
 - **Responsive Resizing:** Use `options.viewport` for root/plot modes and CSS `@container` queries for panels and overlays. Size plots from measured `plotStage` dimensions (`redraw()` pattern) and adapt margins and tick counts at narrow widths instead of fixed inner-size floors or `viewBox` scaling that shrinks 9–10px axis text.
 - **Local Consistency, Tables & Buttons:** Shared controls in the same toolbar, segmented group or form row share height, radius, padding and font size; distinct views may use different densities. Root `.fobi-container` never scrolls horizontally; bounded local table scroll wrappers are allowed. Put `white-space: nowrap` on numeric `td`s, never `th`s (it defeats `overflow-wrap` and overlaps headers). Never slice button text mid-word (`overflow: hidden` without ellipsis): use stable concise labels (with `title`) for primary controls or clean `text-overflow: ellipsis` with full DOM text for dense bounded controls.

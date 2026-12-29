@@ -3,7 +3,7 @@
  */
 
 import { formattingSettings } from "powerbi-visuals-utils-formattingmodel";
-import { TIME_UNITS } from "./timeModel";
+import { TIME_UNITS } from "./analysis/timeModel";
 
 import FormattingSettingsCard = formattingSettings.SimpleCard;
 import FormattingSettingsSlice = formattingSettings.Slice;

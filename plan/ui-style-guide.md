@@ -52,7 +52,7 @@ tool versions change):
   because CSV export is user-initiated and optional. Keep checking
   `host.downloadService.exportStatus()` for `PrivilegeStatus.Allowed` before
   calling `exportVisualsContent` (implemented in the export callback in
-  `src/visual.ts`, invoked from `src/peakDrawer.ts`) and fail gracefully when denied.
+  `src/visual.ts`, invoked from `src/spectrum/peakDrawer.ts`) and fail gracefully when denied.
 
 ### DOM and dynamic-code safety
 
@@ -88,7 +88,7 @@ tool versions change):
   `console.error`) surfaces errors in Power BI's browser console during automated
   submission tests. Prefer:
   1. Prevent expected bad-input failures through `DataView` guards and validation
-     (`analyzeVisualData`, `dataViewLifecycle.ts`).
+     (`analyzeVisualData`, `src/analysis/dataViewLifecycle.ts`).
   2. On genuine unexpected render failure, catch inside `update()`, keep exactly
      one completion signal (`renderingFailed(options, reason)`), and render a calm,
      user-facing message with recovery guidance (never "check the browser console").
@@ -223,14 +223,14 @@ is safe. Rules from Microsoft's event-service documentation:
 - **`[Host/QA]`** View modes (`Actual size`, `Fit to page`, `Fit to width`) and
   browser zoom must preserve accurate pointer coordinates for hover snapping,
   box-zoom, pan and range selection (`d3.pointer(event)` relative to the overlay,
-  which Fobi already uses in `src/zoomControls.ts` — preserve that approach).
+  which Fobi already uses in `src/spectrum/zoomControls.ts` — preserve that approach).
 
 ## 5. Theme architecture, light/dark modes and contrast
 
 ### Token system: extend, do not rename
 
 Fobi's theme pipeline is `resolveThemeColors` and `applyThemeColors` in
-`src/chartHelpers.ts`, called on root creation and every `update()` (and from chart
+`src/spectrum/chartHelpers.ts`, called on root creation and every `update()` (and from chart
 render). It toggles `.fobi-dark-theme` and `.fobi-high-contrast` on `.fobi-container`
 and sets CSS custom properties.
 
@@ -251,7 +251,7 @@ and sets CSS custom properties.
   `--text-primary`. When a new semantic role is needed, add a `--fobi-*` property in
   `ThemeColors`, `applyThemeColors`, the `.fobi-container` defaults and
   `.fobi-high-contrast` / `.fobi-dark-theme` rules together, and extend
-  `test/themeColors.test.ts`.
+  `test/spectrum/themeColors.test.ts`.
 - **`[Fobi UI]`** Keep SVG and HTML colors token-driven. Inline SVG attributes use
   `theme.*` values or `var(--fobi-*, fallback)`; CSS rules use `var(--fobi-*)`. Avoid
   hardcoded light-theme hex fills/borders (`#fff`, `#f1f5f9`, `#e2e8f0`, `#f3f2f1`)
@@ -285,7 +285,7 @@ legibility:
     guaranteed to pass 4.5:1 or 3:1 against `background`. Add a luminance/contrast
     check when resolving theme colors (or pick `foreground` at higher strength when
     `muted` fails 4.5:1 on `surface`), and unit-test with realistic light, dark and
-    pastel report palettes — `test/themeColors.test.ts` already mocks palettes.
+    pastel report palettes — `test/spectrum/themeColors.test.ts` already mocks palettes.
   - Avoid translucent button/surface fills over plots where text contrast then
     depends on whatever bar or gridline sits behind them (e.g. `rgba(255,255,255,0.9)`
     buttons). Prefer opaque `var(--fobi-surface)` for text-bearing surfaces and
@@ -335,9 +335,9 @@ When `colorPalette.isHighContrast` is true, limit colors to:
 - **Series differentiation (`[Host/QA]`):** All data series share `foreground`;
   distinguish multiple series with **dash patterns and marker shapes**, not hue.
   Existing good examples to extend: comparison line `"5,3"` dash and legend dash in
-  `src/chartRenderer.ts` / `src/chartHelpers.ts`, inspector line dash arrays in
-  `src/inspectorTimePlot.ts`, and outlined/dashed RMSE band bounds in HC instead of a
-  15% translucent fill (`src/inspectorTimePlot.ts`).
+  `src/spectrum/chartRenderer.ts` / `src/spectrum/chartHelpers.ts`, inspector line dash arrays in
+  `src/inspector/inspectorTimePlot.ts`, and outlined/dashed RMSE band bounds in HC instead of a
+  15% translucent fill (`src/inspector/inspectorTimePlot.ts`).
 - **Focus and pressed states:** `foregroundSelected` on active toggle buttons and
   focus outlines is consistent with `foregroundSelected` marking active elements.
   Verify focus ring visibility in HC themes whose `foregroundSelected` sits close
@@ -417,7 +417,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
   `white-space: normal`, `overflow-wrap: break-word` or `normal` with sensible words).
 - **Abbreviated headers (`[Fobi UI]`):** When a narrow table needs short labels, use
   recognizable abbreviations with full `title` tooltips — established pattern in
-  `src/familyTable.ts` (`Period (d)`, `Freq.`, `Overt.`, icon headers with
+  `src/spectrum/familyTable.ts` (`Period (d)`, `Freq.`, `Overt.`, icon headers with
   `aria-label`). Two-line wrapping (`Observed` / `Error`) is fine; mid-word breaking
   (`overflow-wrap: anywhere` splitting `Expecte` / `d`) is a last resort, not a goal.
 - **Sticky headers (`[Fobi UI]`):** `position: sticky; top: 0` `th` backgrounds must
@@ -457,7 +457,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
 - **Accessible names and tooltips (`[Fobi UI]` / `[Host/QA]`):**
   - CSS `text-overflow: ellipsis` truncates visually only; assistive technology
     still reads the full DOM text. Add `title` with the full label for mouse users
-    (as `familyTable.ts` already does) and keep any `aria-label` descriptive and
+    (as `src/spectrum/familyTable.ts` already does) and keep any `aria-label` descriptive and
     complete (never set `aria-label` to an abbreviated or truncated string).
   - Icon-only buttons must always have a full `aria-label` and `title` (Fobi's
     `iconButton` pattern already does this).
@@ -513,7 +513,7 @@ When changing UI, start from these working implementations rather than replacing
 them with generic templates:
 
 - **Theme bootstrap:** `resolveThemeColors` / `applyThemeColors` in
-  `src/chartHelpers.ts`, `.fobi-dark-theme`, `.fobi-high-contrast` and
+  `src/spectrum/chartHelpers.ts`, `.fobi-dark-theme`, `.fobi-high-contrast` and
   `@media (forced-colors: active)` in `style/visual.less`.
 - **Token-based translucent accents on opaque surfaces:** `color-mix(in srgb,
   var(--fobi-accent) 16%, var(--fobi-surface))` and `color-mix` text/surface blends
@@ -525,16 +525,16 @@ them with generic templates:
 - **Panel responsiveness:** inspector `@container (min-width: 720px)` layout and
   math settings container breakpoints — prefer adding/adjusting container
   breakpoints over viewport media queries inside overlays.
-- **Table header compaction:** `src/familyTable.ts` short headers with full `title`,
+- **Table header compaction:** `src/spectrum/familyTable.ts` short headers with full `title`,
   icon buttons with `aria-label`, separate expand chevron from overtone label.
-- **High-contrast time plot encoding:** `src/inspectorTimePlot.ts` dash arrays per
+- **High-contrast time plot encoding:** `src/inspector/inspectorTimePlot.ts` dash arrays per
   series in HC, `foreground` dashed bounds instead of translucent band fills, and
   hover readouts with reserved height.
 - **Privilege-gated CSV export and clipboard fallback:** compact `Export ▾` dropdown
-  in `src/peakDrawer.ts` (Copy CSV / ↓ Download CSV, with keyboard and outside-click
+  in `src/spectrum/peakDrawer.ts` (Copy CSV / ↓ Download CSV, with keyboard and outside-click
   dismissal wired via `src/visual.ts`), `host.downloadService` `exportStatus()` check
-  before `exportVisualsContent` (`src/visual.ts:196–205`), and `navigator.clipboard`
-  with graceful fallback and non-crashing failure toast in `src/peakDrawer.ts`.
+  before `exportVisualsContent` (`src/visual.ts:233–244`), and `navigator.clipboard`
+  with graceful fallback and non-crashing failure toast in `src/spectrum/peakDrawer.ts`.
 - **Safe DOM construction:** D3 `.append()` + `.text()` and `.property("open", ...)`
   for `<details>` state preservation across re-renders.
 
