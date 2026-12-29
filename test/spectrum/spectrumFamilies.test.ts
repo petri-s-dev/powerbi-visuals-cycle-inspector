@@ -31,7 +31,7 @@ describe("spectrum family navigation", () => {
 
   it("filters only the requested family lobes and leaves unassigned bins alone", () => {
     const index = indexFamilies(bins);
-    const view: FamilyView = { index, selected: 1, hidden: new Set(),
+    const view: FamilyView = { index, hidden: new Set(),
       fundamentalsOnly: true, domain: null };
     expect(isLobeVisible(bins[1], view)).toBe(false);
     expect(isLobeVisible(bins[6], view)).toBe(true);

@@ -156,7 +156,7 @@ export class MathSettings {
       if (help) details(labelWrap, help);
     };
 
-    const signal = section("Signal processing", "These settings change the values used to calculate the spectrum.");
+    const signal = section("Pre-processing", "These settings change the values used to calculate the spectrum.");
     toggle(signal, "Compress large values (log1p)", "processing", "logTransform", proc.logTransform.value, {
       id: "log",
       label: "Help with log1p",

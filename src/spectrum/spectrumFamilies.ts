@@ -66,9 +66,8 @@ export function familyDomain(
 
 export interface FamilyView {
   index: FamilyIndex;
-  selected: number | null;
   hidden: Set<number>;
-  hiddenOvertones?: Set<number>;
+  /** When true, only fundamental peaks remain visible on the plot. */
   fundamentalsOnly: boolean;
   domain: [number, number] | null;
 }
@@ -77,7 +76,7 @@ export function isLobeVisible(owner: SpectrumBin | null, view: FamilyView): bool
   if (!owner) return true;
   if (view.hidden.has(owner.harmonicGroup)) return false;
   if ((owner.harmonicOrder ?? 1) <= 1) return true;
-  return !(view.fundamentalsOnly || view.hiddenOvertones?.has(owner.harmonicGroup));
+  return !view.fundamentalsOnly;
 }
 
 /** Choose a detected fundamental for navigation, or the strongest member if it is absent. */

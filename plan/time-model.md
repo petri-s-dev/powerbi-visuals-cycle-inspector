@@ -33,7 +33,7 @@ CSV includes preparation settings and primary-series counts. Frequency is in cyc
 
 ## Time model panel
 
-The Time model panel presents time and data rules, advanced time settings and data health. Advanced settings and detailed counts are expandable. The advanced-time summary includes a tooltip explaining the Time or Index type, display units, timestamp interpretation and interval overrides. Help beside the main rules explains their effects and the limits of Power BI's delivered data. Analysis notes remain on the main canvas as an expandable warning badge.
+The Time model panel presents time and data rules, advanced time settings and data health. Advanced settings and detailed counts are expandable. The Time or Index type remains in the formatting card, and the advanced-time summary includes a tooltip explaining display units, timestamp interpretation and interval overrides. Help beside the main rules explains their effects and the limits of Power BI's delivered data. Analysis notes remain on the main canvas as an expandable colored text disclosure.
 
 Use **Time model** to review preparation diagnostics and settings; analysis notes remain visible on the main canvas. Valid configurations display the spectrum immediately. Changes to time coverage or analytical settings reanalyze automatically. Controls in the panel and format pane share the same properties.
 
@@ -41,7 +41,7 @@ Use **Time model** to review preparation diagnostics and settings; analysis note
 
 - Power BI owns field binding. Missing or invalid input shows a neutral placeholder with the issue; it does not open Time model automatically. The chart header remains hidden until a spectrum is ready.
 - Valid input is analyzed immediately. Time model is a dismissible settings panel.
-- Changes to field bindings, time positions, missing-value coverage, time settings or preparation policies reanalyze automatically. Signal processing can be adjusted in Analysis, and chart display settings in Chart display, at any time.
+- Changes to field bindings, time positions, missing-value coverage, time settings or preparation policies reanalyze automatically. Pre-processing can be adjusted in Analysis, and chart display settings in Chart display, at any time.
 - The panel and format pane share properties. The host does not reliably expose the exact aggregation or original rows.
 
 ## Calculation settings

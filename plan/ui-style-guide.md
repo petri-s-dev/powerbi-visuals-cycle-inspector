@@ -207,8 +207,9 @@ is safe. Rules from Microsoft's event-service documentation:
   hardcoding `false` for touch events, and verify tooltips dismiss cleanly on touch.
 - **`[Host/QA]`** Pointer and keyboard parity for interactive marks: clickable rows
   and chart marks that act as buttons need keyboard equivalents (existing table
-  time buttons, zoom hotkeys, Escape and bin arrow navigation follow this). Apply
-  the same check to inspector cycle-profile bars and family markers.
+  time buttons, zoom hotkeys, Escape, Families Inspect buttons and the Combined
+  cycles toolbar button follow this). Apply the same check to inspector
+  cycle-profile bars and family markers.
 
 ## 4. Lifecycle teardown and host integration
 
@@ -351,7 +352,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
 - Be careful with `forced-color-adjust: auto` on SVG marks: browsers may override
   SVG `fill`/`stroke` to system colors, potentially collapsing outlined bars and
   fills into uniform blocks. Verify in Windows high-contrast mode that bars remain
-  distinguishable as outlined/filled shapes and selected/series cues still read;
+  distinguishable as outlined/filled shapes and hover/series cues still read;
   use system color keywords explicitly where needed.
 - Do not confuse CSS `Highlight` (Windows forced-colors system color) with Power
   BI's `colorPalette.foregroundSelected` (host HC palette color).
@@ -417,7 +418,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
   `white-space: normal`, `overflow-wrap: break-word` or `normal` with sensible words).
 - **Abbreviated headers (`[Fobi UI]`):** When a narrow table needs short labels, use
   recognizable abbreviations with full `title` tooltips — established pattern in
-  `src/spectrum/familyTable.ts` (`Period (d)`, `Freq.`, `Overt.`, icon headers with
+  `src/spectrum/familyTable.ts` (`Period (d)`, `Freq.`, icon headers with
   `aria-label`). Two-line wrapping (`Observed` / `Error`) is fine; mid-word breaking
   (`overflow-wrap: anywhere` splitting `Expecte` / `d`) is a last resort, not a goal.
 - **Sticky headers (`[Fobi UI]`):** `position: sticky; top: 0` `th` backgrounds must
@@ -540,7 +541,7 @@ them with generic templates:
 
 ## 12. Host verification checklists (`[Host/QA]`)
 
-Unit tests verify pure theme/tick/selection helpers only. Verify in Power BI Desktop
+Unit tests verify pure theme/tick/family helpers only. Verify in Power BI Desktop
 and Service (track each item in `plan/roadmap.md`, unchecked until verified):
 
 1. **Light and dark report themes** (including non-default custom themes with teal,
@@ -550,8 +551,8 @@ and Service (track each item in `plan/roadmap.md`, unchecked until verified):
 2. **High contrast:** Power BI high-contrast dark and high-contrast light themes via
    `colorPalette.isHighContrast`, **plus** Windows high-contrast / `forced-colors`
    mode in browser and Desktop. Check ≥2px outlined bars, dash differentiation,
-   non-highlighted dimming at 40%, profile bars vs. whiskers, selection vs. text
-   colors, and focus outlines.
+   profile bars vs. whiskers, family hover band and dashed HC outline without
+   selection dimming vs. text colors, and focus outlines.
 3. **Resize matrix:** narrow/tall, narrow/short, minimum report size, medium and wide
    across main plot (with/without comparison, with/without residual banner, with/
    without zoom slider), Families table open/expanded, Range popover, Analysis notes,

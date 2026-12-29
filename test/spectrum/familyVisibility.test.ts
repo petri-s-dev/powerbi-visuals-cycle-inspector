@@ -12,8 +12,8 @@ function view(): FamilyView {
   return { index: { families: [
     { id: 0, fundamental: 1, peaks: [first, overtone], power: 3, uncertain: false },
     { id: 1, fundamental: 1, peaks: [second], power: 1, uncertain: false },
-  ], owners: [first, overtone, second] }, selected: null, hidden: new Set(),
-    hiddenOvertones: new Set(), fundamentalsOnly: false, domain: [1, 5] };
+  ], owners: [first, overtone, second] }, hidden: new Set(),
+    fundamentalsOnly: false, domain: [1, 5] };
 }
 
 describe("family table visibility", () => {
@@ -28,16 +28,18 @@ describe("family table visibility", () => {
     expect(state.domain).toEqual([1, 5]);
   });
 
-  it("supports individual overtone restoration after hiding all overtones", () => {
+  it("toggles all overtones globally and restores them with visibility", () => {
     const state = view();
-    applyVisibilityAction(state, { kind: "overtonesAll" });
+    applyVisibilityAction(state, { kind: "toggleOvertones" });
+    expect(isLobeVisible(state.index.owners[0], state)).toBe(true);
     expect(isLobeVisible(state.index.owners[1], state)).toBe(false);
-    applyVisibilityAction(state, { kind: "overtones", id: 0 });
+    applyVisibilityAction(state, { kind: "toggleOvertones" });
     expect(isLobeVisible(state.index.owners[1], state)).toBe(true);
-    applyVisibilityAction(state, { kind: "hide", id: 1 });
+    applyVisibilityAction(state, { kind: "hide", id: 0 });
+    applyVisibilityAction(state, { kind: "toggleOvertones" });
     applyVisibilityAction(state, { kind: "restore" });
     expect(state.hidden.size).toBe(0);
-    expect(state.hiddenOvertones?.size).toBe(0);
+    expect(state.fundamentalsOnly).toBe(false);
   });
 
   it("prefers the detected fundamental when presenting a family", () => {

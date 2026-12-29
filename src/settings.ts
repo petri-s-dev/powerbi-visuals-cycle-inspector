@@ -275,6 +275,46 @@ class SpectrumCardSettings extends FormattingSettingsCard {
 }
 
 /**
+ * Peak Markers card
+ */
+class MarkersCardSettings extends FormattingSettingsCard {
+  name: string = "markers";
+  displayName: string = "Peak Markers";
+
+  show = new formattingSettings.ToggleSwitch({
+    name: "show",
+    displayName: "Show Peak Markers",
+    value: true,
+  });
+
+  lift = new formattingSettings.NumUpDown({
+    name: "lift",
+    displayName: "Lift Above Bars (px)",
+    value: 4,
+    options: {
+      minValue: { type: powerbi.visuals.ValidatorType.Min, value: 0 },
+      maxValue: { type: powerbi.visuals.ValidatorType.Max, value: 24 },
+    },
+  });
+
+  size = new formattingSettings.NumUpDown({
+    name: "size",
+    displayName: "Marker Size (px)",
+    value: 9,
+    options: {
+      minValue: { type: powerbi.visuals.ValidatorType.Min, value: 4 },
+      maxValue: { type: powerbi.visuals.ValidatorType.Max, value: 16 },
+    },
+  });
+
+  slices: Array<FormattingSettingsSlice> = [
+    this.show,
+    this.lift,
+    this.size,
+  ];
+}
+
+/**
  * Visual settings model
  */
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
@@ -282,6 +322,7 @@ export class VisualFormattingSettingsModel extends FormattingSettingsModel {
   timeCard = new TimeCardSettings();
   processingCard = new ProcessingCardSettings();
   spectrumCard = new SpectrumCardSettings();
+  markersCard = new MarkersCardSettings();
 
-  cards = [this.timeCard, this.preparationCard, this.processingCard, this.spectrumCard];
+  cards = [this.timeCard, this.preparationCard, this.processingCard, this.spectrumCard, this.markersCard];
 }

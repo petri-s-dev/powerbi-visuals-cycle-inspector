@@ -142,12 +142,8 @@ export class ChartSettings {
         else input.value = String(display.maxPower.value);
       });
 
-    const navigation = section("Navigation and appearance", "These options control the initial view and visual cues.");
-    toggle(navigation, "Initially zoom to dominant family", "focusDominant", display.focusDominant.value,
-      "Start with the strongest detected family.");
-    toggle(navigation, "Show zoom slider", "zoomSlider", display.zoomSlider.value,
-      "Display an interactive range slider beneath the horizontal axis.");
-    toggle(navigation, "Color harmonics together", "colorHarmonics", display.colorHarmonics.value,
+    const appearance = section("Appearance", "These options control visual cues.");
+    toggle(appearance, "Color harmonics together", "colorHarmonics", display.colorHarmonics.value,
       "Give related peaks the same color.");
 
     if (key) Array.from(this.panel.node()?.querySelectorAll<HTMLElement>("[data-key]") ?? [])

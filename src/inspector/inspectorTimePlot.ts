@@ -500,7 +500,6 @@ export function renderTimePlot(
       options.history.commit(prev, next);
       paintView(next);
     },
-    onReset: () => commitRange(bounds),
     onHint: showHint,
   });
 

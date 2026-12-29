@@ -177,6 +177,29 @@
         }
       }
     },
+    "markers": {
+      "displayName": "Peak Markers",
+      "properties": {
+        "show": {
+          "displayName": "Show Peak Markers",
+          "type": {
+            "bool": true
+          }
+        },
+        "lift": {
+          "displayName": "Lift Above Bars (px)",
+          "type": {
+            "numeric": true
+          }
+        },
+        "size": {
+          "displayName": "Marker Size (px)",
+          "type": {
+            "numeric": true
+          }
+        }
+      }
+    },
     "time": {
       "displayName": "Time Model",
       "properties": {

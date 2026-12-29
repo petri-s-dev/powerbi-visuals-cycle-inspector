@@ -25,6 +25,8 @@ export interface ToolbarCallbacks {
   onApplyRange: (domain: ZoomDomain) => void;
   onOriginal: () => void;
   onTable: () => boolean;
+  onCombined: () => void;
+  onOvertones: () => void;
   onBackLevel: () => void;
   onCompare: () => void;
   /** Export CSV text via the host's file download API; resolves to success. */
@@ -46,6 +48,8 @@ export class PeakDrawer {
   private spanInput: d3.Selection<HTMLInputElement, unknown, null, undefined>;
   private popoverUnit: d3.Selection<HTMLSpanElement, unknown, null, undefined>;
   private tableToggleBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
+  private combinedBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
+  private overtonesBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
   private exportBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
   private exportMenu: d3.Selection<HTMLDivElement, unknown, null, undefined>;
   private copyCsvItem: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
@@ -138,11 +142,32 @@ export class PeakDrawer {
       .on("click", () => this.togglePopover());
 
     const actions = toolbar.append("div").classed("fobi-toolbar-actions", true);
+    this.overtonesBtn = actions
+      .append("button")
+      .classed("fobi-btn", true)
+      .attr("type", "button").property("disabled", true)
+      .attr("aria-pressed", "true")
+      .attr("aria-label", "Show overtones")
+      .attr("title", "Show or hide overtone peaks for all families")
+      .text("Overtones")
+      .on("click", () => {
+        if (!this.disposed) callbacks.onOvertones();
+      });
+    this.combinedBtn = actions
+      .append("button")
+      .classed("fobi-btn", true)
+      .attr("type", "button").property("disabled", true)
+      .attr("aria-label", "Open combined cycle inspector")
+      .attr("title", "Open Cycle inspector for a combined set of families")
+      .text("Combined cycles")
+      .on("click", () => {
+        if (!this.disposed) callbacks.onCombined();
+      });
     this.tableToggleBtn = actions
       .append("button")
       .classed("fobi-btn", true)
       .attr("type", "button").property("disabled", true).attr("aria-expanded", "false")
-      .attr("title", "List detected families; zoom to them or change what the chart shows")
+      .attr("title", "List detected families; inspect, zoom to them or change what the chart shows")
       .text("Families")
       .on("click", () => {
         if (this.disposed) return;
@@ -384,6 +409,10 @@ export class PeakDrawer {
     this.closePopover(false);
     this.closeExportMenu(false);
     this.tableToggleBtn.classed("active", false).property("disabled", true).attr("aria-expanded", "false");
+    this.combinedBtn.property("disabled", true);
+    this.overtonesBtn.classed("active", false).property("disabled", true)
+      .attr("aria-pressed", "true").attr("aria-label", "Show overtones")
+      .attr("title", "Show or hide overtone peaks for all families");
     this.resetZoomBtn.property("disabled", true);
     this.zoomOutBtn.property("disabled", true);
     this.zoomInBtn.property("disabled", true);
@@ -401,6 +430,7 @@ export class PeakDrawer {
   ): void {
     if (this.disposed) return;
     this.tableToggleBtn.property("disabled", false);
+    this.combinedBtn.property("disabled", !bins.some((bin) => bin.isPeak && bin.harmonicGroup >= 0));
     this.currentBins = bins;
     this.time = time;
     this.diagnostics = diagnostics;
@@ -417,6 +447,16 @@ export class PeakDrawer {
   public setFamilyCount(count: number): void {
     if (this.disposed) return;
     this.tableToggleBtn.text(`Families (${count})`);
+  }
+
+  public setOvertonesState(visible: boolean, enabled: boolean): void {
+    if (this.disposed) return;
+    this.overtonesBtn
+      .property("disabled", !enabled)
+      .classed("active", visible)
+      .attr("aria-pressed", String(visible))
+      .attr("aria-label", visible ? "Hide overtones" : "Show overtones")
+      .attr("title", visible ? "Hide overtone peaks for all families" : "Show overtone peaks for all families");
   }
 
   /** Build CSV for the currently displayed primary spectrum; returns null when empty. */

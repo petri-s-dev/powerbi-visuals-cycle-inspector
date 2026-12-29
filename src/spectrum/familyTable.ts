@@ -1,13 +1,13 @@
 import * as d3 from "d3";
 import type { SpectrumBin } from "../analysis/fourier";
-import { FamilyView, familyRepresentative } from "./spectrumFamilies";
+import { FamilyView, familyRepresentative, isLobeVisible } from "./spectrumFamilies";
 import { singularTimeUnit } from "../analysis/timeLabels";
 import { appendCloseIcon } from "../ui/closeIcon";
 
 import type { VisibilityAction } from "./familyVisibility";
 
 export type TableAction =
-  | { kind: "select" | "zoom"; bin: SpectrumBin }
+  | { kind: "zoom"; bin: SpectrumBin }
   | { kind: "inspect"; id: number }
   | VisibilityAction;
 
@@ -17,7 +17,6 @@ export class FamilyTable {
   private expanded = new Set<number>();
   private open = false;
   private view: FamilyView | null = null;
-  private selectedFamily: number | null = null;
   private action: (action: TableAction) => void;
   private color: (id: number) => string;
 
@@ -60,10 +59,9 @@ export class FamilyTable {
     this.panel.style("display", "none").selectAll("*").remove();
   }
 
-  update(view: FamilyView, selectedFamily: number | null): void {
+  update(view: FamilyView): void {
     if (this.view?.index !== view.index) this.expanded.clear();
     this.view = view;
-    this.selectedFamily = selectedFamily;
     if (this.open) this.render();
   }
 
@@ -85,12 +83,10 @@ export class FamilyTable {
         .attr("data-action", key).text(text).on("click", (event: MouseEvent) => {
           event.stopPropagation(); callback();
         });
-    button(headerActions.node()!, "Reset visibility", "Show all families and overtones", "restore",
-      () => this.action({ kind: "restore" })).classed("fobi-reset-visibility", true);
     const closeButton = button(headerActions.node()!, "", "Close families", "close", () => this.close())
       .classed("fobi-close-button", true);
     appendCloseIcon(closeButton.node()!);
-    this.panel.append("p").text("Choose what the chart shows. Fits, residuals and CSV export are not affected.");
+    this.panel.append("p").text("Family visibility has no effect on fits, residuals or CSV exports.");
     if (!view.index.families.length) {
       this.panel.append("p").text("No grouped peaks detected.");
       return;
@@ -105,25 +101,18 @@ export class FamilyTable {
     head.append("th").text(`Period (${shortUnit})`).attr("title", `Period (${this.unit})`);
     head.append("th").text("Freq.").attr("title", `Frequency (cycles/${singularTimeUnit(this.unit)})`);
     head.append("th").text("PSD").attr("title", "Spectral power");
-    head.append("th").text("Zoom").attr("title", "Zoom to family");
+    head.append("th").text("Inspect");
+    head.append("th").text("Zoom").attr("title", "Zoom to family or overtone");
     const hideHead = head.append("th");
     const allHidden = view.index.families.every((family) => view.hidden.has(family.id));
     const visibilityButton = this.iconButton(hideHead.node()!, allHidden ? "Show all families" : "Hide all families",
       "hide-all", allHidden ? "eye-off" : "eye", () => this.action({ kind: "hideAll" }));
     visibilityButton.attr("aria-pressed", String(!allHidden));
-    const overtoneHead = head.append("th");
-    const overtoneHeading = overtoneHead.append("div").classed("fobi-table-heading-control", true);
-    overtoneHeading.append("span").text("Overt.").attr("title", "Overtones");
-    const allOvertonesHidden = view.fundamentalsOnly || view.index.families.every((f) => view.hiddenOvertones?.has(f.id));
-    this.switchControl(overtoneHeading.node()!, !allOvertonesHidden, "Show overtones for all families",
-      "all-overtones", () => this.action({ kind: "overtonesAll" }));
     const body = table.append("tbody");
     const unit = this.unit;
     const format = d3.format(".4~g");
     const addRow = (bin: SpectrumBin, id: number, member: boolean) => {
-      const row = body.append("tr").classed("fobi-family-selected", id === this.selectedFamily)
-        .classed("fobi-family-hidden", view.hidden.has(id));
-      if (!member) row.on("click", () => this.action({ kind: "select", bin }));
+      const row = body.append("tr").classed("fobi-family-hidden", view.hidden.has(id));
       const name = row.append("td");
       if (!member) {
         const overtoneCount = view.index.families.find((family) => family.id === id)?.peaks.filter((peak) => (peak.harmonicOrder ?? 1) > 1).length ?? 0;
@@ -136,18 +125,14 @@ export class FamilyTable {
         }).classed("fobi-expand-button", true);
         expand.attr("aria-expanded", String(expanded));
         familyLabel.append("span").classed("fobi-swatch", true).style("background-color", this.color(id));
-        button(familyLabel.node()!, `#${id + 1}`, `Select family ${id + 1}`, `select-${id}`,
-          () => this.action({ kind: "select", bin }));
+        familyLabel.append("span").classed("fobi-family-name", true).text(`#${id + 1}`);
         if (overtoneCount > 0) {
           familyLabel.append("span").classed("fobi-overtone-count", true)
             .attr("title", `${overtoneCount} ${overtoneCount === 1 ? "overtone" : "overtones"}`)
             .text(`+${overtoneCount}`);
         }
-        this.iconButton(familyLabel.node()!, `Inspect family ${id + 1}`,
-          `inspect-${id}`, "inspect", () => this.action({ kind: "inspect", id }))
-          .classed("fobi-inspect-icon", true);
       } else {
-        row.classed("fobi-overtone-row", true);
+        row.classed("fobi-overtone-row", true).classed("fobi-family-hidden", !isLobeVisible(bin, view));
         name.text(`${bin.harmonicOrder ?? "?"}× overtone`);
       }
       row.append("td").classed("fobi-numeric-cell", true)
@@ -156,10 +141,14 @@ export class FamilyTable {
       row.append("td").classed("fobi-numeric-cell", true).text(format(bin.power));
       if (member) {
         row.append("td");
-        row.append("td");
+        const zoom = this.iconButton(row.append("td").node()!, `Zoom to family ${id + 1} overtone ${bin.harmonicOrder ?? "?"}`,
+          `zoom-${id}-${bin.frequency}`, "zoom", () => this.action({ kind: "zoom", bin }));
+        zoom.property("disabled", !isLobeVisible(bin, view));
         row.append("td");
         return;
       }
+      this.iconButton(row.append("td").node()!, `Open Cycle inspector for family ${id + 1}`, `inspect-${id}`, "inspect",
+        () => this.action({ kind: "inspect", id })).classed("fobi-inspect-button", true);
       const zoom = this.iconButton(row.append("td").node()!, `Zoom to family ${id + 1}`,
         `zoom-${id}-${bin.frequency}`, "zoom", () => this.action({ kind: "zoom", bin }));
       zoom.property("disabled", view.hidden.has(id));
@@ -167,9 +156,6 @@ export class FamilyTable {
       this.iconButton(row.append("td").node()!, `${hidden ? "Show" : "Hide"} family ${id + 1}`,
         `hide-${id}`, hidden ? "eye-off" : "eye", () => this.action({ kind: "hide", id }))
         .attr("aria-pressed", String(!hidden));
-      const overtonesOff = view.fundamentalsOnly || view.hiddenOvertones?.has(id);
-      this.switchControl(row.append("td").node()!, !overtonesOff, `Show overtones for family ${id + 1}`,
-        `overtones-${id}`, () => this.action({ kind: "overtones", id }));
     };
     for (const family of view.index.families) {
       const representative = familyRepresentative(family);
@@ -184,7 +170,6 @@ export class FamilyTable {
       }
       if (family.uncertain || representative.uncertain) notes.push("Uncertain: boundary or poorly resolved peak");
       body.append("tr").classed("fobi-family-note", true)
-        .classed("fobi-family-note-selected", family.id === this.selectedFamily)
         .append("td").attr("colspan", 7).append("span").classed("fobi-family-note-content", true)
         .text(notes.join(" · "));
       for (const peak of family.peaks.filter((p) => p !== representative)
@@ -203,27 +188,14 @@ export class FamilyTable {
       svg.append("circle").attr("cx", 10.8).attr("cy", 10.8).attr("r", 6.3);
       svg.append("path").attr("d", "m15.5 15.5 5 5");
     } else if (icon === "inspect") {
-      svg.append("path").attr("d", "M3 19V5m0 14h18");
-      svg.append("path").attr("d", "m6 15 4-5 4 3 5-7");
-      svg.append("circle").attr("cx", 19).attr("cy", 6).attr("r", 1.5);
+      svg.append("path").attr("d", "M2.5 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0");
+      svg.append("path").attr("d", "M4 17.5h16");
     } else {
       svg.append("path").attr("d", "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z");
       svg.append("circle").attr("cx", 12).attr("cy", 12).attr("r", 2.5);
       if (icon === "eye-off") svg.append("path").attr("d", "M3 3 21 21");
     }
     return control;
-  }
-
-  private switchControl(parent: HTMLElement, checked: boolean, label: string, key: string,
-    callback: () => void): d3.Selection<HTMLInputElement, unknown, null, undefined> {
-    const container = d3.select(parent).append("label").classed("fobi-table-switch", true).attr("title", label);
-    return container.append("input").attr("type", "checkbox").attr("aria-label", label)
-      .attr("data-action", key).property("checked", checked).on("click", (event: MouseEvent) => {
-        event.stopPropagation();
-      }).on("change", (event: Event) => {
-        event.stopPropagation();
-        callback();
-      });
   }
 
   private button(parent: HTMLElement, text: string, title: string, key: string, callback: () => void) {

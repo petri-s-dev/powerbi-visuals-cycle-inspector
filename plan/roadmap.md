@@ -9,7 +9,7 @@ Durable references: [Time model and preparation](time-model.md), [Data guarantee
 The following areas are implemented. This summary does not mark host verification complete.
 
 - Time model, preparation policies, sample data and automated tests
-- Welch spectrum, detrending, harmonic families, zoom/pan, selection, comparison and spectrum display
+- Welch spectrum, detrending, harmonic families, zoom/pan, family hover and inspection, comparison and spectrum display
 - [Cycle Inspector](cycle-inspector.md): joint fitting, calendar locks, profiles, time/residual views, combined cycles, residuals and isolated waves
 - Families table, CSV copy/download and export provenance
 - Responsive, theme and high-contrast UI, context menu, rendering lifecycle and teardown
@@ -26,10 +26,10 @@ The following areas are implemented. This summary does not mark host verificatio
 ## Verification before packaging
 
 - [ ] 7.6, 7.11, 7.19–7.23 — Time model, settings and guidance: field binding, settings persistence, help and conditional controls, keyboard/focus/live counts, copy and range labels, and tuning guidance in Desktop and Service.
-- [ ] 7.7, 7.9, 7.10 — Spectrum navigation, selection and Families table: scaling, zoom/pan, visibility, snapped selection, keyboard/inspector return, overtone controls, table actions and small canvases in both hosts.
+- [ ] 7.7, 7.9, 7.10 — Spectrum navigation, hover, inspection and Families table: scaling, zoom/pan, visibility, family hover highlight, click-to-inspect, keyboard/inspector return, global overtone toggle, expanded overtone zoom, table actions and small canvases in both hosts.
 - [ ] 7.8, 7.12–7.18, 7.27, 7.29B — Inspector, residuals and isolated waves: keyboard use and small canvases, profiles/tooltips/whiskers/date presets/overlays, trend and fit labels, combined selection/locks/waves, residual navigation/re-analysis/variance/filled-slot rankings, detrending/support warnings/refinement, layout polish, isolated-wave restore/back/compare, and CSV provenance/download permission in Desktop and Service.
 - [ ] 7.30 — Themes and responsive layouts: light/dark/custom themes, host high contrast and forced-colors, contrast and focus states, and compact-to-wide resizing across main chrome, Families table, Time model, Analysis, Chart display and Cycle Inspector. See [ui-style-guide.md](ui-style-guide.md) §12 for the detailed matrix.
-- [ ] 7.31, 7.32 — Export, lifecycle, context menu and touch: completed-view PDF/PowerPoint exports in loading, blocked, residual and inspector states, zero console errors, teardown and page/instance switching, Power BI context menus and their local-selection behavior, touch long-press, tooltip dismissal, and modifier-free zoom/pan/selection.
+- [ ] 7.31, 7.32 — Export, lifecycle, context menu and touch: completed-view PDF/PowerPoint exports in loading, blocked, residual and inspector states, zero console errors, teardown and page/instance switching, Power BI context menus and their local-selection behavior, touch long-press, tooltip dismissal, and modifier-free zoom/pan.
 - [x] 7.33A — Dependency, toolchain and release-command verification: `npm install`, `npm run lint`, `npx tsc --noEmit`, `npm test -- --runInBand`, `npm run package`, `pbiviz package --certification-audit` and `npm audit` with zero high/moderate findings; after tool upgrades also run `check:dev-bundle` and a host smoke test.
   - Local verification passed with tools `7.2.2` and Webpack `5.105.4`, including `check:dev-bundle`; the host smoke test is complete and the visual runs successfully.
 - [ ] 7.33B — Repository and metadata verification, after 7.33A: confirm the clean source repository, required exclusions and real metadata URLs, plus the certification branch and package-hash requirements in Release 8.

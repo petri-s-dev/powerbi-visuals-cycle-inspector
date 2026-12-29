@@ -245,7 +245,7 @@ export function renderZoomSlider(config: ZoomSliderConfig): ZoomSliderHandle {
     }
   });
 
-  // Prevent track/thumb clicks from bubbling to parent selection-clearing handlers.
+  // Slider clicks should not bubble to visual-level dismiss handlers.
   root.on("click", (event: MouseEvent) => event.stopPropagation());
 
   const dispose = () => {
@@ -278,7 +278,6 @@ export interface PlotZoomConfig {
   formatValue: (value: number) => string;
   onPreview: (domain: ZoomDomain) => void;
   onCommit: (previous: ZoomDomain, next: ZoomDomain) => void;
-  onReset: () => void;
   onClick?: (event: MouseEvent) => void;
   onHint?: (message: string) => void;
 }
@@ -295,7 +294,7 @@ export interface PlotZoomHandle {
 /**
  * Attach the shared zoom/pan gesture grammar to an SVG plot overlay:
  * left-drag box-zoom (or pan in pan mode / Shift+drag), Ctrl/Meta+wheel zoom,
- * Shift+wheel pan, double-click reset, and untouched right-click context menu.
+ * Shift+wheel pan, untouched double-click and untouched right-click context menu.
  */
 export function attachPlotZoomInteractions(config: PlotZoomConfig): PlotZoomHandle {
   const {
@@ -313,7 +312,6 @@ export function attachPlotZoomInteractions(config: PlotZoomConfig): PlotZoomHand
     formatValue,
     onPreview,
     onCommit,
-    onReset,
     onClick,
     onHint,
   } = config;
@@ -516,14 +514,6 @@ export function attachPlotZoomInteractions(config: PlotZoomConfig): PlotZoomHand
     }
   });
 
-  overlay.on("dblclick.zoompan", (event: MouseEvent) => {
-    if (disposed || event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    flushWheelCommit();
-    onReset();
-  });
-
   overlay.on("pointermove.cursor", (event: PointerEvent) => {
     if (!disposed && activeCleanups.size === 0) updateCursor(event.shiftKey);
   });
@@ -542,7 +532,6 @@ export function attachPlotZoomInteractions(config: PlotZoomConfig): PlotZoomHand
     activeCancels.clear();
     overlay.on("pointerdown.zoompan", null)
       .on("wheel.zoompan", null)
-      .on("dblclick.zoompan", null)
       .on("pointermove.cursor", null);
   };
 

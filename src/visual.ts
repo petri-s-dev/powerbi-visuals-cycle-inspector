@@ -48,10 +48,10 @@ import {
   getSpectrumScaleMode,
 } from "./spectrum/spectrumViewModel";
 import type { RemovedCycle } from "./analysis/residualHistory";
-import { nextBinSelection, findSpectrumBinIndex } from "./spectrum/binSelection";
+import { findSpectrumBinIndex } from "./spectrum/binLookup";
 import { FamilyTable, TableAction } from "./spectrum/familyTable";
 import { applyVisibilityAction } from "./spectrum/familyVisibility";
-import { singularTimeUnit, timeQuantity } from "./analysis/timeLabels";
+import { timeQuantity } from "./analysis/timeLabels";
 import { applyThemeColors } from "./spectrum/chartHelpers";
 import { removeD3Listeners } from "./ui/domLifecycle";
 import "./../style/visual.less";
@@ -80,8 +80,6 @@ export class Visual implements IVisual {
   private familyNavigator: FamilyNavigator;
   private inspector: CycleInspector;
   private familyTable: FamilyTable;
-  private selectionStatus: d3.Selection<HTMLDivElement, unknown, null, undefined>;
-  private selectedIndex: number | null = null;
   private frequencySpacing = 0;
   private session = new SpectrumSession();
   private get residual(): ResidualLevel | null { return this.session.residual; }
@@ -126,16 +124,9 @@ export class Visual implements IVisual {
       // The stylesheet's default theme remains usable if the host palette is incomplete.
     }
 
-    root.on("keydown.selection", (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (this.chartRenderer.cancelActiveDrag()) {
-          event.stopPropagation();
-          return;
-        }
-        if (this.selectedIndex !== null) {
-          this.selectBin(null);
-          this.chartRenderer.focus();
-        }
+    root.on("keydown.fobi", (event: KeyboardEvent) => {
+      if (event.key === "Escape" && this.chartRenderer.cancelActiveDrag()) {
+        event.stopPropagation();
       }
     });
     root.on("click.dismissOverlays", (event: MouseEvent) => {
@@ -160,9 +151,6 @@ export class Visual implements IVisual {
         details.open = false;
       }
     });
-    root.on("click.clearSelection", (event: MouseEvent) => {
-      if (event.target === root.node() || event.target === this.plotStage.node()) this.selectBin(null);
-    });
 
     // Flex column header auto-measures wrapped toolbars/notes so the plot stage never collides with top chrome.
     this.chrome = root.append("div").classed("fobi-chrome", true).style("display", "none");
@@ -170,10 +158,8 @@ export class Visual implements IVisual {
     const toolbarHost = topRow.append("div").classed("fobi-toolbar-host", true);
     const utilityGroup = topRow.append("div").classed("fobi-utility-group", true);
     const residualHost = this.chrome.append("div").classed("fobi-residual-host", true);
-    const selectionRow = this.chrome.append("div").classed("fobi-selection-row", true);
-    this.selectionStatus = selectionRow.append("div").classed("fobi-selection-status", true)
-      .attr("role", "status").attr("aria-live", "polite");
-    this.statusBanner = selectionRow.append("div").classed("fobi-status-banner", true);
+    const statusRow = this.chrome.append("div").classed("fobi-status-row", true);
+    this.statusBanner = statusRow.append("div").classed("fobi-status-banner", true);
 
     this.plotStage = root.append("div").classed("fobi-plot-stage", true);
     this.emptyMessage = this.plotStage.append("div").classed("fobi-empty-message", true)
@@ -216,6 +202,16 @@ export class Visual implements IVisual {
       onApplyRange: (domain) => this.applySpectrumRange(domain),
       onOriginal: () => this.restoreOriginal(),
       onTable: () => this.destroyed ? false : this.familyTable.toggle(),
+      onCombined: () => {
+        if (!this.destroyed) this.inspector.open(null);
+      },
+      onOvertones: () => {
+        if (this.destroyed) return;
+        const view = this.lastContext?.familyView;
+        if (!view) return;
+        applyVisibilityAction(view, { kind: "toggleOvertones" });
+        this.redraw();
+      },
       onBackLevel: () => this.backOneLevel(),
       onCompare: () => {
         if (this.destroyed) return;
@@ -246,8 +242,8 @@ export class Visual implements IVisual {
       onPanStep: (fraction) => this.panSpectrumBy(fraction),
       onReset: () => this.resetFullSpectrum(),
       onBack: () => this.stepBackZoom(),
-    }, (index, ensureSelected = false) => {
-      this.selectBin(index, ensureSelected);
+    }, (familyId) => {
+      if (!this.destroyed) this.inspector.open(familyId);
     });
     this.familyTable = new FamilyTable(root, (action) => this.tableAction(action),
       (id) => this.chartRenderer.familyColor(id, this.lastContext?.settings.colorHarmonics.value !== false));
@@ -283,70 +279,34 @@ export class Visual implements IVisual {
 
   private get bins(): SpectrumBin[] { return this.activeLevel?.bins ?? this.lastContext?.bins ?? []; }
 
-  private familyAt(index: number | null): number | null {
-    return index === null ? null : this.lastContext?.familyView?.index.owners[index]?.harmonicGroup ?? null;
-  }
-
-  /** Select a family locally when a bin belongs to a detected peak lobe. */
-  private selectBin(index: number | null, ensureSelected = false): void {
-    const currentFamily = this.familyAt(this.selectedIndex);
-    const requestedFamily = this.familyAt(index);
-    const sameFamily = currentFamily !== null && currentFamily === requestedFamily;
-    this.selectedIndex = sameFamily && !ensureSelected ? null
-      : nextBinSelection(this.selectedIndex, index, ensureSelected);
-    this.chartRenderer.setSelection(this.selectedIndex);
-    this.updateSelectionDisplay();
-  }
-
-  private updateSelectionDisplay(): void {
+  private updateFamilyDisplay(): void {
     const view = this.lastContext?.familyView;
-    const id = this.familyAt(this.selectedIndex);
-    const family = view?.index.families.find((item) => item.id === id);
-    this.selectionStatus.text("");
     this.peakDrawer.setFamilyCount(view?.index.families.length ?? 0);
-    if (family && this.lastContext) {
-      this.selectionStatus.append("span").classed("fobi-swatch", true)
-        .style("background-color", this.chartRenderer.familyColor(family.id, this.lastContext.settings.colorHarmonics.value));
-      this.selectionStatus.append("span").text(`Family #${family.id + 1} · ${Number((1 / family.fundamental).toPrecision(4))} cycles/${singularTimeUnit(this.lastContext.time.label)} · ${Number(family.fundamental.toPrecision(4))} ${this.lastContext.time.label}${family.uncertain ? " ?" : ""}${view?.hidden.has(family.id) ? " · hidden" : ""}`);
-    } else if (this.selectedIndex !== null && this.bins[this.selectedIndex]) {
-      this.selectionStatus.text(`Selected bin · ${Number(this.bins[this.selectedIndex].period.toPrecision(4))} ${this.lastContext?.time.label ?? ""}`);
-    } else if (view?.index.families.length) {
-      this.selectionStatus.append("span").classed("fobi-family-cue", true).attr("aria-hidden", "true");
-      this.selectionStatus.append("span").classed("fobi-selection-hint", true)
-        .text(this.root.node()?.classList.contains("fobi-high-contrast")
-          ? "Click a marked family to inspect" : "Click a colored family to inspect");
-    } else {
-      this.selectionStatus.text("No peak families detected");
-    }
-    if (view?.index.families.length) this.selectionStatus.append("button").attr("type", "button")
-      .classed("fobi-selection-link", true).text(family ? `Inspect family #${family.id + 1}` : "Inspect combined set")
-      .attr("title", family ? `Open Cycle inspector for family ${family.id + 1}` : "Open Cycle inspector for a combined set of families")
-      .on("click", () => this.inspector.open(family?.id ?? null));
+    const hasOvertones = Boolean(view?.index.families.some((family) =>
+      family.peaks.some((peak) => (peak.harmonicOrder ?? 1) > 1)));
+    this.peakDrawer.setOvertonesState(!(view?.fundamentalsOnly ?? false), hasOvertones);
     if (view && this.lastContext) {
       this.familyTable.setScale(this.lastContext.time.label, this.frequencySpacing,
         Math.max(0, ...this.bins.map((item) => item.power)));
-      this.familyTable.update(view, id);
+      this.familyTable.update(view);
     }
   }
 
   private tableAction(action: TableAction): void {
     const view = this.lastContext?.familyView;
     if (!view) return;
-    if ("id" in action && action.kind === "inspect") {
+    if (action.kind === "inspect") {
       this.inspector.open(action.id);
       return;
     }
     if ("bin" in action) {
       // Power BI can supply new bin objects with unchanged values on an update.
       const index = findSpectrumBinIndex(this.bins, action.bin);
-      if (index < 0) return;
-      this.selectBin(index, action.kind === "zoom");
-      if (action.kind === "zoom" && this.lastContext) {
-        this.familyTable.close();
-        const pad = Math.max(this.lastContext.time.interval * 1.5, action.bin.period * 0.25);
-        this.applySpectrumRange([Math.max(this.lastContext.time.interval * 1.5, action.bin.period - pad), action.bin.period + pad]);
-        this.chartRenderer.focus();
-      }
+      if (index < 0 || !this.lastContext) return;
+      this.familyTable.close();
+      const pad = Math.max(this.lastContext.time.interval * 1.5, action.bin.period * 0.25);
+      this.applySpectrumRange([Math.max(this.lastContext.time.interval * 1.5, action.bin.period - pad), action.bin.period + pad]);
+      this.chartRenderer.focus();
       return;
     }
     applyVisibilityAction(view, action);
@@ -420,10 +380,7 @@ export class Visual implements IVisual {
       this.processingOptions = procOpts;
       this.peakMetadata = { diagnostics: analysis.diagnostics, policy: analysis.policy };
       const originalUpdate = this.session.setOriginal(viewModel.inspectorData, viewModel.originalKey);
-      if (originalUpdate.changed) {
-        this.selectedIndex = null;
-        if (originalUpdate.hadActiveLevel) this.zoomHistory.clear();
-      }
+      if (originalUpdate.changed && originalUpdate.hadActiveLevel) this.zoomHistory.clear();
       this.configureInspector();
       this.peakDrawer.setResidualActive(this.activeLevel !== null, this.activeLevel?.label, this.activeLevel?.frequencies,
         procOpts.logTransform ? "log1p of nonnegative values" : "prepared values", this.levels.length, this.activeLevel?.cycles,
@@ -457,6 +414,7 @@ export class Visual implements IVisual {
         width,
         height,
         settings: spec,
+        markers: this.formattingSettings.markersCard,
       };
 
       this.redraw();
@@ -594,6 +552,9 @@ export class Visual implements IVisual {
             colorHarmonics: true, calendarSuggestions: true,
           },
         },
+        {
+          objectName: "markers", selector: null, properties: { show: true, lift: 4, size: 9 },
+        },
       ],
     });
   }
@@ -635,7 +596,6 @@ export class Visual implements IVisual {
 
   private clearInspection(): void {
     this.inspector.clear();
-    this.selectedIndex = null;
     this.familyTable.clear();
     this.session.clear();
     this.processingOptions = null;
@@ -707,7 +667,6 @@ export class Visual implements IVisual {
       interval: context ? context.time.interval : null,
     });
     if (result.ok === false) return result.error;
-    this.selectedIndex = null;
     this.peakDrawer.setComparingOriginal(false);
     this.configureInspector();
     this.zoomHistory.clear();
@@ -734,7 +693,6 @@ export class Visual implements IVisual {
 
   private refreshLevel(): void {
     this.session.refreshLevel();
-    this.selectedIndex = null;
     this.zoomHistory.clear();
     this.familyNavigator.clear();
     this.configureInspector();
@@ -764,11 +722,10 @@ export class Visual implements IVisual {
       bounds: redrawModel.bounds,
       unit: time.label,
     });
-    this.lastContext.selectedIndex = this.selectedIndex;
     // Measure after chrome text/banner updates so wrapped headers never overlap the SVG.
     const measuredWidth = this.plotStage.node()?.clientWidth || this.lastContext.width;
     this.familyTable.setWidth(Math.max(120, measuredWidth));
-    this.updateSelectionDisplay();
+    this.updateFamilyDisplay();
     const chromeHeight = this.chrome.node()?.offsetHeight ?? 58;
     const measuredHeight = this.plotStage.node()?.clientHeight
       || Math.max(80, this.lastContext.height - chromeHeight);

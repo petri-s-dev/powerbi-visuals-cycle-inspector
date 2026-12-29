@@ -1,11 +1,10 @@
 import type { SpectrumBin } from "../analysis/fourier";
 import { FamilyView, familyDomain, indexFamilies } from "./spectrumFamilies";
 
-/** Local plot visibility and the initial view. Selection and manual zoom live separately. */
+/** Local plot visibility and the initial view. Manual zoom lives separately. */
 export class FamilyNavigator {
-  private view: FamilyView = { index: { families: [], owners: [] }, selected: null,
-    hidden: new Set(), hiddenOvertones: new Set(),
-    fundamentalsOnly: false, domain: null };
+  private view: FamilyView = { index: { families: [], owners: [] },
+    hidden: new Set(), fundamentalsOnly: false, domain: null };
   private key = "";
 
   clear(): void { this.key = ""; }
@@ -15,8 +14,7 @@ export class FamilyNavigator {
     if (key !== this.key) {
       this.key = key;
       const index = indexFamilies(bins);
-      this.view = { index, selected: null, hidden: new Set(), hiddenOvertones: new Set(),
-        fundamentalsOnly: false,
+      this.view = { index, hidden: new Set(), fundamentalsOnly: false,
         domain: autoFocus && index.families.length ? familyDomain(index.families[0], bounds, logX) : null };
     }
     return this.view;

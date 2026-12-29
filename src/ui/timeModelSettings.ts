@@ -51,11 +51,10 @@ export class TimeModelSettings {
   update(state: TimeModelView): void {
     this.state = state;
     const hasWarnings = Boolean(state.warnings?.length);
-    this.button.classed("has-warnings", hasWarnings)
-      .attr("title", [
-        hasWarnings ? `${state.warnings!.length} analysis warning${state.warnings!.length === 1 ? "" : "s"}` : "",
-        "Open time model and preparation details",
-      ].filter(Boolean).join(" "));
+    this.button.attr("title", [
+      hasWarnings ? `${state.warnings!.length} analysis warning${state.warnings!.length === 1 ? "" : "s"}` : "",
+      "Open time model and preparation details",
+    ].filter(Boolean).join(" "));
     this.render();
   }
 
@@ -167,14 +166,12 @@ export class TimeModelSettings {
     const advanced = settings.append("details").classed("fobi-time-model-advanced", true)
       .property("open", this.advancedOpen);
     advanced.append("summary").attr("data-key", "advanced-time")
-      .attr("title", "Choose the Time or Index type, display units, timestamp interpretation, and interval overrides for the delivered positions.")
+      .attr("title", "Choose display units, timestamp interpretation, and interval overrides for the delivered positions.")
       .text("Advanced time settings");
     advanced.append("p").classed("fobi-time-model-note", true)
       .text("Choose how time positions are interpreted and displayed. Use Auto to infer the interval or Manual to enter a positive interval and unit.");
     advanced.on("toggle", () => { this.advancedOpen = advanced.property("open"); });
     group = advanced.append("div").classed("fobi-time-model-controls", true);
-    select("Time or Index Type", "time", "inputType", s.inputType,
-      [["auto", "Auto-detect"], ["timestamp", "Timestamp"], ["index", "Sample index"]]);
     select("Display unit", "time", "unit", s.config.unit, units);
     select("Timestamp interpretation", "time", "timestampMode", s.clockMode,
       [["auto", "Auto-detect"], ["calendar", "Calendar dates"], ["elapsed", "Elapsed time"]]);
