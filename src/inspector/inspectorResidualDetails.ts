@@ -6,9 +6,12 @@ import { timeDate } from "../analysis/timeGrid";
 
 export interface ResidualDetailsOptions {
   data: CycleAnalysisInput;
-  fit: Extract<CycleFit, { ok: true }>;
+  fit: CycleFit;
   onSelectDeviation: (index: number) => void;
 }
+
+/** Fixed rank slots so the section keeps its height as the fit changes. */
+const DEVIATION_ROW_LIMIT = 5;
 
 /** Rank the largest full-model errors and let the user focus their residual time window. */
 export function renderResidualDetails(
@@ -17,16 +20,19 @@ export function renderResidualDetails(
 ): void {
   const { data, fit, onSelectDeviation } = options;
   const section = host.append("section").classed("fobi-residual-details", true);
-  section.append("strong").text("Largest deviations");
-  section.append("p").text("Ranked by absolute observed minus fitted error. Values use the prepared fit basis. Residuals retain the level and trend. Select a row to inspect it.");
+  const explanation = "Ranked by absolute observed minus fitted error. Values use the prepared fit basis. Residuals retain the level and trend.";
+  const heading = section.append("div").classed("fobi-residual-details-head", true);
+  heading.append("strong").text("Largest deviations");
+  heading.append("span").text(" - select a row to inspect");
+  heading.append("button").attr("type", "button").classed("fobi-residual-help", true)
+    .attr("aria-label", `About largest deviations: ${explanation}`)
+    .attr("title", explanation).text("?");
   const filledCount = data.filledSlots?.filter(Boolean).length ?? 0;
   if (filledCount) section.append("p")
     .text(`${filledCount} filled slot${filledCount === 1 ? "" : "s"} excluded from this ranking. The fit and RMSE still include them.`);
-  const deviations = largestDeviations(data.values, fit, 5, data.filledSlots);
-  if (!deviations.length) {
-    section.append("p").text("No measurable deviations are available for this fit.");
-    return;
-  }
+  const deviations = fit.ok === true
+    ? largestDeviations(data.values, fit, DEVIATION_ROW_LIMIT, data.filledSlots)
+    : [];
   const table = section.append("div").classed("fobi-deviation-table-scroll", true)
     .append("table").classed("fobi-inspector-table fobi-deviation-table", true);
   const head = table.append("thead").append("tr");
@@ -43,7 +49,17 @@ export function renderResidualDetails(
     if (index > 0) cell.classed("fobi-inspector-numeric-header", true);
   }
   const body = table.append("tbody");
-  for (const deviation of deviations) {
+  for (let rank = 0; rank < DEVIATION_ROW_LIMIT; rank++) {
+    const deviation = deviations[rank];
+    if (!deviation) {
+      const placeholder = body.append("tr").classed("fobi-deviation-row fobi-deviation-empty", true)
+        .attr("aria-hidden", "true");
+      for (let column = 0; column < columns.length; column++) {
+        const cell = placeholder.append("td").text(column === 0 ? "\u00a0" : "—");
+        if (column > 0) cell.classed("fobi-inspector-numeric", true);
+      }
+      continue;
+    }
     const date = timeDate(deviation.index * data.time.interval, data.time);
     const timeLabel = date ? d3.utcFormat(data.time.clock === "calendar" ? "%b %d, %Y" : "%b %d, %Y %H:%M UTC")(date)
       : `${d3.format(".4~g")(deviation.index * data.time.interval)} ${data.time.label}`;

@@ -37,6 +37,12 @@ export interface TimePlotOptions {
   getDragMode: () => DragMode;
   setDragMode: (mode: DragMode) => void;
   waves?: { id: number; values: number[] }[];
+  /** Render the chart chrome and empty plot when no valid fit is available. */
+  empty?: {
+    message: string;
+    /** Keep the wave strip space so clearing the selection cannot resize the view. */
+    waves?: boolean;
+  };
   residual?: {
     reference: { intercept: number; slope: number };
     rmse: number;
@@ -63,6 +69,7 @@ export function renderTimePlot(
   options: TimePlotOptions,
   range: TimeRange | null | undefined,
   onRange: (range: TimeRange | null) => void,
+  toolbarHost: d3.Selection<HTMLDivElement, unknown, null, undefined>,
 ): TimePlotHandle {
   const { interval, label: unit } = options.time;
   const total = (series[0].length - 1) * interval;
@@ -76,6 +83,7 @@ export function renderTimePlot(
   const hasDates = timeDate(0, options.time) !== null;
   const isCalendarDates = options.time.clock === "calendar" && Boolean(options.time.origin) && Boolean(options.time.secondsPerUnit);
   const showSlider = options.showZoomSlider !== false;
+  const empty = Boolean(options.empty);
 
   const reference = options.residual?.reference ?? options.trend;
   let min = Infinity;
@@ -89,25 +97,23 @@ export function renderTimePlot(
     min = Math.min(min, reference.intercept - spread, end - spread);
     max = Math.max(max, reference.intercept + spread, end + spread);
   }
+  if (empty && (!Number.isFinite(min) || !Number.isFinite(max))) { min = -1; max = 1; }
   // Validate before creating controls so invalid data cannot leave handlers behind.
   if (!Number.isFinite(min) || !Number.isFinite(max)) return { dispose: () => {} };
 
   // Use real pixel width (no viewBox floor) so tick text never shrinks in narrow panels.
   const measuredWidth = panel.node()?.clientWidth;
   const width = measuredWidth ? Math.max(1, measuredWidth - 24) : 396;
-  const sliderHeight = 18;
-  const sliderOffset = showSlider ? sliderHeight + 8 : 0;
-  const height = 188 + sliderOffset;
+  // 16px keeps the slider sparkline (renderZoomSlider hides it below 16) while saving vertical room.
+  const sliderHeight = 16;
+  const sliderOffset = showSlider ? sliderHeight + 2 : 0;
   const left = width < 260 ? 38 : 58;
   const rightPad = width < 260 ? 4 : 8;
-  const bottom = 35 + sliderOffset;
   const plotWidth = Math.max(1, width - left - rightPad);
-  const plotHeight = height - bottom;
   const xTickCount = Math.max(2, Math.min(4, Math.floor(plotWidth / 70)));
-  const yTickCount = plotHeight < 110 ? 3 : 4;
   const highContrast = Boolean(panel.node()?.closest(".fobi-high-contrast"));
 
-  const controls = panel.append("div").classed("fobi-time-controls fobi-zoom-group fobi-plot-toolbar", true)
+  const controls = toolbarHost.append("div").classed("fobi-time-controls fobi-zoom-group fobi-plot-toolbar", true)
     .attr("role", "group").attr("aria-label", "Time view zoom and pan");
 
   const backBtn = controls.append("button").attr("type", "button").classed("fobi-btn", true)
@@ -200,6 +206,19 @@ export function renderTimePlot(
 
   const hint = panel.append("div").classed("fobi-zoom-hint fobi-zoom-hint-inline", true)
     .attr("role", "status").attr("aria-live", "polite").style("display", "none");
+
+  // Fill the available plot stage after toolbar chrome; 30px covers margins and the hover line.
+  const hostNode = panel.node();
+  const usedHeight = hostNode
+    ? Array.from(hostNode.children).reduce((total, child) => total + (child as HTMLElement).offsetHeight, 0)
+    : 0;
+  const availableHeight = hostNode?.clientHeight
+    ? hostNode.clientHeight - usedHeight - 30
+    : 0;
+  const height = Math.max(150 + sliderOffset, Math.floor(availableHeight));
+  const bottom = 33 + sliderOffset;
+  const plotHeight = height - bottom;
+  const yTickCount = plotHeight < 110 ? 3 : 4;
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
   const showHint = (message: string) => {
     if (disposed) return;
@@ -212,23 +231,26 @@ export function renderTimePlot(
   };
 
   const svgWrap = panel.append("div").classed("fobi-time-svg-wrap", true);
-  const svg = svgWrap.append("svg").attr("width", "100%").attr("viewBox", `0 0 ${width} ${height}`)
+  // Explicit pixel height keeps the rendered SVG height equal to the measured plot budget.
+  const svg = svgWrap.append("svg").attr("width", "100%").attr("height", height)
+    .attr("viewBox", `0 0 ${width} ${height}`)
     .attr("role", "img").attr("tabindex", "0")
     .attr("aria-label", "Time-domain comparison. Drag to zoom, Shift+drag to pan, Ctrl+scroll to zoom, +/- to zoom, Home for all.");
   if (options.residual) svg.classed("fobi-residual-chart", true)
     .attr("aria-label", "Residual time view with retained trend and descriptive RMSE band. Drag to zoom, Shift+drag to pan, Ctrl+scroll to zoom.");
+  if (options.empty) svg.attr("aria-label", `${options.empty.message} Time-domain chart.`);
 
   const plot = svg.append("g").attr("transform", `translate(${left},0)`);
   const clip = plot.append("svg").attr("width", plotWidth).attr("height", plotHeight).style("overflow", "hidden");
-  const band = !highContrast && (options.bandRmse !== null || options.residual) ? clip.append("path")
+  const band = !empty && (options.bandRmse !== null || options.residual) ? clip.append("path")
     .classed("fobi-rmse-band", true)
     .attr("fill", options.residual ? "var(--fobi-secondary, #e11d48)" : "var(--fobi-primary, #1e293b)").attr("opacity", 0.15) : null;
-  const bandBounds = highContrast && (options.bandRmse !== null || options.residual)
+  const bandBounds = !empty && highContrast && (options.bandRmse !== null || options.residual)
     ? [-1, 1].map(() => clip.append("path").classed("fobi-rmse-bound", true)
       .attr("fill", "none").attr("stroke", "var(--fobi-text, #334155)")
       .attr("stroke-width", 1).attr("stroke-dasharray", "2,3").attr("pointer-events", "none"))
     : [];
-  const paths = series.map((_, i) => {
+  const paths = empty ? [] : series.map((_, i) => {
     const path = clip.append("path").attr("fill", "none")
       .attr("stroke", highContrast
         ? options.residual ? "var(--fobi-text, #334155)" : i ? "var(--fobi-selected, #2563eb)" : "var(--fobi-text, #334155)"
@@ -239,46 +261,20 @@ export function renderTimePlot(
     if (highContrast && options.residual && i === 0) path.attr("stroke-dasharray", "2,3");
     return path;
   });
-  const trendPath = reference ? clip.append("path").attr("fill", "none")
+  const trendPath = !empty && reference ? clip.append("path").attr("fill", "none")
     .attr("stroke", highContrast ? "var(--fobi-text, #334155)"
       : options.residual ? "var(--fobi-muted, #475569)" : "var(--fobi-secondary, #e11d48)")
     .attr("stroke-dasharray", "5,3") : null;
   const dots = clip.append("g");
-  const selected = options.residual ? clip.append("circle").attr("r", 5).attr("fill", "none")
+  const selected = !empty && options.residual ? clip.append("circle").attr("r", 5).attr("fill", "none")
     .attr("stroke", "var(--fobi-selected, var(--fobi-accent, #2563eb))").attr("stroke-width", 2).style("display", "none") : null;
   const xAxis = plot.append("g").attr("transform", `translate(0,${plotHeight})`);
 
   const wavePaths: d3.Selection<SVGPathElement, unknown, null, undefined>[] = [];
   let waveY: d3.ScaleLinear<number, number> | null = null;
-  if (options.waves?.length) {
-    const colors = d3.schemeTableau10;
-    const waveDashes = ["", "5,3", "2,3", "7,2,1,2", "1,2"];
-    panel.append("p").classed("fobi-inspector-legend", true)
-      .text("Individual family contributions · centered on zero, excluding trend and level");
-    const legend = panel.append("div").classed("fobi-inspector-legend", true);
-    const waveSvg = panel.append("svg").attr("width", "100%").attr("viewBox", `0 0 ${width} 100`)
-      .attr("role", "img").attr("aria-label", "Individual family wave contributions");
-    const wavePlot = waveSvg.append("g").attr("transform", `translate(${left},0)`);
-    const waveClip = wavePlot.append("svg").attr("width", plotWidth).attr("height", 85).style("overflow", "hidden");
-    let magnitude = 0;
-    for (const wave of options.waves) for (const v of wave.values) if (Number.isFinite(v)) magnitude = Math.max(magnitude, Math.abs(v));
-    waveY = d3.scaleLinear().domain([-(magnitude || 1), magnitude || 1]).nice().range([82, 3]);
-    waveSvg.append("g").attr("transform", `translate(${left},0)`).call(d3.axisLeft(waveY).ticks(plotHeight < 110 ? 2 : 3).tickFormat(d3.format(".2~g")));
-    waveClip.append("line").attr("x2", plotWidth).attr("y1", waveY(0)).attr("y2", waveY(0))
-      .attr("stroke", "var(--fobi-border, #94a3b8)").attr("stroke-dasharray", "3,3");
-    for (const wave of options.waves) {
-      const color = highContrast ? "var(--fobi-text, #334155)" : colors[wave.id % colors.length];
-      const dash = waveDashes[wave.id % waveDashes.length];
-      legend.append("span").style("color", color).style("margin-right", "12px")
-        .text(highContrast ? `Family ${wave.id + 1}${dash ? ` · ${dash}` : " · solid"}` : `● Family ${wave.id + 1}`);
-      const path = waveClip.append("path").attr("fill", "none").attr("stroke", color).attr("stroke-width", 1.4);
-      if (highContrast && dash) path.attr("stroke-dasharray", dash);
-      wavePaths.push(path);
-    }
-  }
 
   if (min === max) { min -= 1; max += 1; }
-  const y = d3.scaleLinear().domain([min, max]).nice().range([plotHeight, 8]);
+  const y = d3.scaleLinear().domain([min, max]).nice().range([plotHeight, 6]);
   svg.append("g").attr("transform", `translate(${left},0)`).call(d3.axisLeft(y).ticks(yTickCount).tickFormat(d3.format(".2~g")));
   if (options.yAxisLabel) {
     svg.append("text")
@@ -290,11 +286,53 @@ export function renderTimePlot(
       .attr("fill", "var(--fobi-muted, #475569)")
       .text(options.yAxisLabel);
   }
-  svg.append("text").attr("x", left + plotWidth / 2).attr("y", plotHeight + 30).attr("text-anchor", "middle")
+  svg.append("text").attr("x", left + plotWidth / 2).attr("y", plotHeight + 29).attr("text-anchor", "middle")
     .attr("font-size", 10).text(hasDates ? "Date" : `Time from origin (${unit})`);
+  if (empty && options.empty?.message) {
+    svg.append("text").classed("fobi-inspector-empty-message", true)
+      .attr("x", left + plotWidth / 2).attr("y", 6 + (plotHeight - 6) / 2)
+      .attr("text-anchor", "middle").attr("dominant-baseline", "middle")
+      .attr("font-size", 11).attr("fill", "var(--fobi-muted, #475569)")
+      .text(options.empty.message);
+  }
 
   const hover = panel.append("div").classed("fobi-inspector-hover", true).style("visibility", "hidden")
     .text("\u00a0");
+  if (options.waves?.length || options.empty?.waves) {
+    const waves = panel.append("div").classed("fobi-inspector-waves", true);
+    waves.append("p").classed("fobi-inspector-legend", true)
+      .text("Individual family contributions · centered on zero, excluding trend and level");
+    const colors = d3.schemeTableau10;
+    const waveDashes = ["", "5,3", "2,3", "7,2,1,2", "1,2"];
+    const legend = waves.append("div").classed("fobi-inspector-legend", true);
+    const waveSvg = waves.append("svg").attr("width", "100%").attr("height", 100)
+      .attr("viewBox", `0 0 ${width} 100`)
+      .attr("role", "img").attr("aria-label", options.waves?.length
+        ? "Individual family wave contributions" : "Individual family waves unavailable until components are selected");
+    const wavePlot = waveSvg.append("g").attr("transform", `translate(${left},0)`);
+    const waveClip = wavePlot.append("svg").attr("width", plotWidth).attr("height", 85).style("overflow", "hidden");
+    let magnitude = 0;
+    for (const wave of options.waves ?? []) for (const v of wave.values) if (Number.isFinite(v)) magnitude = Math.max(magnitude, Math.abs(v));
+    waveY = d3.scaleLinear().domain([-(magnitude || 1), magnitude || 1]).nice().range([82, 3]);
+    waveSvg.append("g").attr("transform", `translate(${left},0)`).call(d3.axisLeft(waveY).ticks(plotHeight < 110 ? 2 : 3).tickFormat(d3.format(".2~g")));
+    waveClip.append("line").attr("x2", plotWidth).attr("y1", waveY(0)).attr("y2", waveY(0))
+      .attr("stroke", "var(--fobi-border, #94a3b8)").attr("stroke-dasharray", "3,3");
+    if (!options.waves?.length) {
+      legend.append("span").text("\u00a0");
+      waveSvg.append("text").attr("x", left + plotWidth / 2).attr("y", 46)
+        .attr("text-anchor", "middle").attr("dominant-baseline", "middle")
+        .attr("font-size", 11).attr("fill", "var(--fobi-muted, #475569)")
+        .text("Select components to show family waves");
+    } else for (const wave of options.waves) {
+      const color = highContrast ? "var(--fobi-text, #334155)" : colors[wave.id % colors.length];
+      const dash = waveDashes[wave.id % waveDashes.length];
+      legend.append("span").style("color", color).style("margin-right", "12px")
+        .text(highContrast ? `Family ${wave.id + 1}${dash ? ` · ${dash}` : " · solid"}` : `● Family ${wave.id + 1}`);
+      const path = waveClip.append("path").attr("fill", "none").attr("stroke", color).attr("stroke-width", 1.4);
+      if (highContrast && dash) path.attr("stroke-dasharray", dash);
+      wavePaths.push(path);
+    }
+  }
   const marker = plot.append("line").attr("y1", 0).attr("y2", plotHeight).attr("stroke", "var(--fobi-muted, #64748b)")
     .attr("stroke-dasharray", "3,2").style("display", "none").attr("pointer-events", "none");
   const overlay = plot.append("rect").classed("fobi-plot-overlay", true)
@@ -380,7 +418,7 @@ export function renderTimePlot(
       selected.style("display", Number.isFinite(value) ? null : "none")
         .attr("cx", x(i * interval)).attr("cy", y(value));
     }
-    if (waveY && options.waves) {
+    if (waveY && options.waves?.length) {
       const scale = waveY;
       options.waves.forEach((wave, j) => {
         const points: { i: number; v: number }[] = [];
@@ -389,48 +427,50 @@ export function renderTimePlot(
           .defined((p) => Number.isFinite(p.v)).x((p) => x(p.i * interval)).y((p) => scale(p.v)));
       });
     }
-    series.forEach((values, s) => {
-      const points: { i: number; v: number }[] = [];
-      // Retain extrema and gaps when reducing long timelines to screen-sized paths.
-      for (let from = first; from <= last; from += stride) {
-        let low = -1;
-        let high = -1;
-        for (let i = from; i <= Math.min(last, from + stride - 1); i++) {
-          if (!Number.isFinite(values[i])) { points.push({ i, v: NaN }); continue; }
-          if (low < 0 || values[i] < values[low]) low = i;
-          if (high < 0 || values[i] > values[high]) high = i;
+    if (!empty) {
+      series.forEach((values, s) => {
+        const points: { i: number; v: number }[] = [];
+        // Retain extrema and gaps when reducing long timelines to screen-sized paths.
+        for (let from = first; from <= last; from += stride) {
+          let low = -1;
+          let high = -1;
+          for (let i = from; i <= Math.min(last, from + stride - 1); i++) {
+            if (!Number.isFinite(values[i])) { points.push({ i, v: NaN }); continue; }
+            if (low < 0 || values[i] < values[low]) low = i;
+            if (high < 0 || values[i] > values[high]) high = i;
+          }
+          for (const i of [...new Set([low, high])]) if (i >= 0) points.push({ i, v: values[i] });
         }
-        for (const i of [...new Set([low, high])]) if (i >= 0) points.push({ i, v: values[i] });
+        points.sort((a, b) => a.i - b.i);
+        const line = d3.line<typeof points[number]>().defined((p) => Number.isFinite(p.v))
+          .x((p) => x(p.i * interval)).y((p) => y(p.v));
+        paths[s].datum(points).attr("d", line);
+        if (s === 1 && band && options.bandRmse !== null && !options.residual) {
+          const spread = 2 * options.bandRmse;
+          const area = d3.area<typeof points[number]>().defined((p) => Number.isFinite(p.v))
+            .x((p) => x(p.i * interval)).y0((p) => y(p.v - spread)).y1((p) => y(p.v + spread));
+          band.datum(points).attr("d", area);
+        } else if (s === 1 && bandBounds.length && options.bandRmse !== null && !options.residual) {
+          const spread = 2 * options.bandRmse;
+          bandBounds.forEach((bound, i) => {
+            const sign = i === 0 ? -1 : 1;
+            bound.datum(points).attr("d", d3.line<typeof points[number]>()
+              .defined((p) => Number.isFinite(p.v))
+              .x((p) => x(p.i * interval)).y((p) => y(p.v + sign * spread)));
+          });
+        }
+      });
+      dots.selectAll("*").remove();
+      if (!options.residual && current[1] - current[0] <= interval * 150) {
+        for (let i = Math.max(0, Math.ceil(current[0] / interval)); i <= Math.min(series[0].length - 1, Math.floor(current[1] / interval)); i++)
+          if (Number.isFinite(series[0][i])) dots.append("circle").attr("cx", x(i * interval)).attr("cy", y(series[0][i]))
+            .attr("r", 2).attr("fill", "var(--fobi-muted, #64748b)").attr("opacity", 0.65);
       }
-      points.sort((a, b) => a.i - b.i);
-      const line = d3.line<typeof points[number]>().defined((p) => Number.isFinite(p.v))
-        .x((p) => x(p.i * interval)).y((p) => y(p.v));
-      paths[s].datum(points).attr("d", line);
-      if (s === 1 && band && options.bandRmse !== null && !options.residual) {
-        const spread = 2 * options.bandRmse;
-        const area = d3.area<typeof points[number]>().defined((p) => Number.isFinite(p.v))
-          .x((p) => x(p.i * interval)).y0((p) => y(p.v - spread)).y1((p) => y(p.v + spread));
-        band.datum(points).attr("d", area);
-      } else if (s === 1 && bandBounds.length && options.bandRmse !== null && !options.residual) {
-        const spread = 2 * options.bandRmse;
-        bandBounds.forEach((bound, i) => {
-          const sign = i === 0 ? -1 : 1;
-          bound.datum(points).attr("d", d3.line<typeof points[number]>()
-            .defined((p) => Number.isFinite(p.v))
-            .x((p) => x(p.i * interval)).y((p) => y(p.v + sign * spread)));
-        });
+      if (trendPath && reference) {
+        const trend = reference;
+        trendPath.attr("d", d3.line<[number, number]>()([[x(current[0]), y(trend.intercept + trend.slope * current[0])],
+          [x(current[1]), y(trend.intercept + trend.slope * current[1])]]));
       }
-    });
-    dots.selectAll("*").remove();
-    if (!options.residual && current[1] - current[0] <= interval * 150) {
-      for (let i = Math.max(0, Math.ceil(current[0] / interval)); i <= Math.min(series[0].length - 1, Math.floor(current[1] / interval)); i++)
-        if (Number.isFinite(series[0][i])) dots.append("circle").attr("cx", x(i * interval)).attr("cy", y(series[0][i]))
-          .attr("r", 2).attr("fill", "var(--fobi-muted, #64748b)").attr("opacity", 0.65);
-    }
-    if (trendPath && reference) {
-      const trend = reference;
-      trendPath.attr("d", d3.line<[number, number]>()([[x(current[0]), y(trend.intercept + trend.slope * current[0])],
-        [x(current[1]), y(trend.intercept + trend.slope * current[1])]]));
     }
     sliderHandle?.update(current);
     onRange(isFullDomain(current, bounds, "linear") ? null : [...current]);
@@ -453,12 +493,18 @@ export function renderTimePlot(
 
   if (showSlider) {
     const sliderGroup = svg.append("g")
-      .attr("transform", `translate(${left},${plotHeight + 36})`);
+      .attr("transform", `translate(${left},${plotHeight + 33})`);
     const sparkSeries = options.residual ? series[1] : series[0];
     const sparkline: SparklinePoint[] = sparkSeries.map((v, i) => ({ x: i * interval, y: v }));
     const themeRoot = panel.node()?.closest<HTMLElement>(".fobi-container") ?? panel.node();
     const themeStyles = themeRoot ? getComputedStyle(themeRoot) : null;
     const cssColor = (name: string, fallback: string): string => themeStyles?.getPropertyValue(name).trim() || fallback;
+    const surface = cssColor("--fobi-surface", "#ffffff");
+    const muted = cssColor("--fobi-muted", "#64748b");
+    const accent = cssColor("--fobi-accent", "#2563eb");
+    const selected = cssColor("--fobi-selected", accent);
+    // Blend from the surface token so track, sparkline and selected range stay distinct in any palette.
+    const tint = (color: string, weight: number) => d3.interpolateRgb(surface, color)(weight);
     sliderHandle = renderZoomSlider({
       parent: sliderGroup,
       width: plotWidth,
@@ -468,21 +514,22 @@ export function renderTimePlot(
       minSpan,
       mode: "linear",
       theme: highContrast ? {
-        track: cssColor("--fobi-surface", "#fff"),
+        track: surface,
         trackBorder: cssColor("--fobi-text", "#334155"),
-        thumb: cssColor("--fobi-surface", "#fff"),
-        thumbBorder: cssColor("--fobi-text", "#334155"),
-        handle: cssColor("--fobi-text", "#334155"),
+        thumb: surface,
+        thumbBorder: selected,
+        thumbBorderWidth: 2,
+        handle: selected,
         sparkline: cssColor("--fobi-text", "#334155"),
         sparklineFill: "transparent",
       } : {
-        track: cssColor("--fobi-selected-bg", "#e5e7eb"),
+        track: tint(muted, 0.14),
         trackBorder: cssColor("--fobi-border", "#64748b"),
-        thumb: cssColor("--fobi-surface", "#ffffff"),
-        thumbBorder: cssColor("--fobi-accent", "#2563eb"),
-        handle: cssColor("--fobi-accent", "#2563eb"),
-        sparkline: cssColor("--fobi-muted", "#64748b"),
-        sparklineFill: cssColor("--fobi-surface", "#ffffff"),
+        thumb: tint(accent, 0.4),
+        thumbBorder: accent,
+        handle: accent,
+        sparkline: muted,
+        sparklineFill: tint(muted, 0.12),
       },
       sparkline,
       label: "Time range zoom slider",
@@ -519,6 +566,7 @@ export function renderTimePlot(
     return Math.max(0, Math.min(series[0].length - 1, Math.round(visibleScale.invert(px) / interval)));
   };
   overlay.on("contextmenu.inspect", (event: MouseEvent) => {
+    if (empty) return;
     const index = indexAtEvent(event);
     const selectionId = options.selectionIds?.[index];
     if (!selectionId || !options.onContextMenu) return;
@@ -531,6 +579,7 @@ export function renderTimePlot(
     options.onContextMenu(event, selectionId);
   });
   overlay.on("pointermove.inspect", (event: PointerEvent) => {
+    if (empty) return;
     const index = indexAtEvent(event);
     const offset = index * interval;
     const date = timeDate(offset, options.time);

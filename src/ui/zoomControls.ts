@@ -22,6 +22,7 @@ export interface ZoomSliderTheme {
   trackBorder: string;
   thumb: string;
   thumbBorder: string;
+  thumbBorderWidth?: number;
   handle: string;
   sparkline: string;
   sparklineFill: string;
@@ -123,7 +124,7 @@ export function renderZoomSlider(config: ZoomSliderConfig): ZoomSliderHandle {
     .attr("rx", 2)
     .attr("fill", theme.thumb)
     .attr("stroke", theme.thumbBorder)
-    .attr("stroke-width", 1)
+    .attr("stroke-width", theme.thumbBorderWidth ?? 1)
     .style("cursor", "grab");
 
   const grip = (side: "left" | "right") => {

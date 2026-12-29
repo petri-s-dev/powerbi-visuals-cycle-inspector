@@ -20,6 +20,15 @@ import { MAX_RESIDUAL_LEVELS } from "../analysis/residualLevels";
 export type InspectorView = "profile" | "time";
 export type TimeMode = "signal" | "residual";
 
+export const INSPECTOR_SPLIT_MIN_WIDTH = 840;
+export const INSPECTOR_SPLIT_MIN_HEIGHT = 560;
+
+/** Stacked plot/table is the default; the side rail is reserved for wide, tall containers. */
+export function inspectorLayoutIsSplit(options: InspectorOptions): boolean {
+  return (options.viewportWidth ?? 0) >= INSPECTOR_SPLIT_MIN_WIDTH &&
+    (options.viewportHeight ?? 0) >= INSPECTOR_SPLIT_MIN_HEIGHT;
+}
+
 /** View-only inputs kept separate from analytical inputs. */
 export interface InspectorOptions {
   calendarSuggestions?: boolean;
@@ -198,7 +207,6 @@ export class InspectorModel {
   setShowBand(visible: boolean): void { this.bandVisible = visible; }
   selectDeviation(index: number | null): void { this.deviationIndex = index; }
   setAnalysisError(message: string): void { this.error = message; }
-  clearMessages(): void { this.message = ""; this.error = ""; }
 
   setLock(familyId: number, days: number | null): void {
     if (days === null) this.locks.delete(familyId);
@@ -308,10 +316,6 @@ export class InspectorModel {
     this.error = "";
     this.deviationIndex = null;
     return true;
-  }
-
-  selectedInFamily(familyId: number): number {
-    return this.family(familyId)?.peaks.filter((peak) => this.selection.has(peakKey(peak))).length ?? 0;
   }
 
   setPeakSelected(key: string, checked: boolean): boolean {

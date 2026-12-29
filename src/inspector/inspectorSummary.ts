@@ -31,25 +31,25 @@ export function renderInspectorSummary(
   summary.append("div").classed("fobi-inspector-summary-head", true)
     .append("strong").text(`${title} · ${fit.ok === true ? `${fit.count} usable samples` : `${model.selectedCount} selected`}`);
 
-  if (fit.ok === true) {
-    const metrics = summary.append("div").classed("fobi-inspector-metrics", true);
-    const metric = (label: string, value: string, note?: string) => {
-      const item = metrics.append("div").classed("fobi-inspector-metric", true);
-      item.append("div").classed("fobi-inspector-metric-label", true).text(label);
-      item.append("div").classed("fobi-inspector-metric-value", true).text(value);
-      if (note) item.append("div").classed("fobi-inspector-metric-note", true).text(note);
-    };
-    metric("Fit R²", fit.rSquared === null ? "n/a" : fit.rSquared.toFixed(3), "in-sample");
-    metric("RMSE", d3.format(".4~g")(fit.rmse), `per ${singularTimeUnit(data.time.label)} basis`);
-    metric("Trend", d3.format(".4~g")(fit.slope), `per ${singularTimeUnit(data.time.label)}`);
-    metric("After trend", fit.cycleRSquared === null ? "n/a" : `${(100 * fit.cycleRSquared).toFixed(1)}%`,
-      "variance explained");
+  const metrics = summary.append("div").classed("fobi-inspector-metrics", true);
+  const metric = (label: string, value: string, note?: string) => {
+    const item = metrics.append("div").classed("fobi-inspector-metric", true);
+    item.append("div").classed("fobi-inspector-metric-label", true).text(label);
+    item.append("div").classed("fobi-inspector-metric-value", true).text(value);
+    if (note) item.append("div").classed("fobi-inspector-metric-note", true).text(note);
+  };
+  metric("Fit R²", fit.ok === true ? (fit.rSquared === null ? "n/a" : fit.rSquared.toFixed(3)) : "—", "in-sample");
+  metric("RMSE", fit.ok === true ? d3.format(".4~g")(fit.rmse) : "—", `per ${singularTimeUnit(data.time.label)} basis`);
+  metric("Trend", fit.ok === true ? d3.format(".4~g")(fit.slope) : "—", `per ${singularTimeUnit(data.time.label)}`);
+  metric("After trend", fit.ok === true ? (fit.cycleRSquared === null ? "n/a" : `${(100 * fit.cycleRSquared).toFixed(1)}%`) : "—",
+    "variance explained");
 
+  const noteItems: string[] = [];
+  if (fit.ok === true) {
     if (data.level) {
       const shares = cycleVarianceShares(data.values, fit, data.originalVariation ?? 0);
       const percent = (value: number | null) => value === null ? "n/a" : d3.format(".2%")(value);
-      summary.append("div").classed("fobi-inspector-note", true)
-        .text(`Cycle improvement: ${percent(shares.current)} of current variance · ${percent(shares.original)} of original.`);
+      noteItems.push(`Cycle improvement: ${percent(shares.current)} of current variance · ${percent(shares.original)} of original.`);
     }
 
     const lockedDays = familyId !== null ? model.lockedDays(familyId) : null;
@@ -58,7 +58,7 @@ export function renderInspectorSummary(
         resolved.peaks.map((peak) => fitFrequency(peak, undefined, data.time)));
       if (detectedFit.ok === true && detectedFit.rSquared !== null && fit.rSquared !== null) {
         const lockLabel = lockedDays === 7 ? "fixed-day" : "locked";
-        summary.append("div").text(
+        noteItems.push(
           `Fit comparison · FFT-bin R² ${detectedFit.rSquared.toFixed(3)} · ${lockLabel} R² ${fit.rSquared.toFixed(3)} (in-sample).`);
       }
     }
@@ -68,15 +68,28 @@ export function renderInspectorSummary(
       : -1;
     if (familyId !== null && lockedDays === 7 && fundamentalIndex >= 0) {
       const day = weeklyPeakLabel(fit.components[fundamentalIndex]?.phase ?? null, data.time.origin);
-      if (day) summary.append("div").text(`Fitted weekly fundamental peaks around ${day} (estimated).`);
+      if (day) noteItems.push(`Fitted weekly fundamental peaks around ${day} (estimated).`);
     }
     if (familyId !== null && lockedDays === null && model.refine && data.segmentLength && fundamentalIndex >= 0) {
       const peak = resolved.peaks[fundamentalIndex];
       const component = fit.components[fundamentalIndex];
-      if (peak && component) summary.append("p").classed("fobi-inspector-note", true).text(
+      if (peak && component) noteItems.push(
         `Detected period ${d3.format(".6~g")(peak.period)} · fitted period ${d3.format(".6~g")(1 / component.frequency)} ${data.time.label}. PSD remains at the detected bins.`);
     }
+    if (!noteItems.length) {
+      noteItems.push(familyId === null && familyIds.length > 0
+        ? `Joint fit · ${familyIds.length} families · ${resolved.peaks.length} components. PSD remains at the detected bins.`
+        : "PSD remains at the detected bins.");
+    }
+  } else {
+    noteItems.push(fit.message);
   }
+
+  // One bounded line keeps the summary height, and the side rail below it, stable across selection changes.
+  const noteText = noteItems.join(" · ");
+  const notes = summary.append("div").classed("fobi-inspector-summary-notes", true);
+  if (noteText) notes.attr("title", noteText);
+  notes.append("span").classed("fobi-inspector-note", true).text(noteText || "\u00a0");
 
   const details = summary.append("details").classed("fobi-inspector-method", true);
   details.property("open", options.methodOpen);

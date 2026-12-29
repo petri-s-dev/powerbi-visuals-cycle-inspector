@@ -20,12 +20,13 @@ export function renderComponentTable(
   if (!data) return;
   const fit = resolved.fit;
   const section = host.append("section").classed("fobi-component-editor", true);
-  const head = section.append("div").classed("fobi-component-head", true);
+  const toolbar = section.append("div").classed("fobi-component-toolbar", true);
+  const head = toolbar.append("div").classed("fobi-component-head", true);
   head.append("strong").text("Components");
   head.append("span").classed("fobi-inspector-note", true)
     .text(`${model.selectedCount} / ${MAX_COMPONENTS} selected`);
 
-  const actions = section.append("div").classed("fobi-component-actions fobi-time-controls", true)
+  const actions = toolbar.append("div").classed("fobi-component-actions fobi-time-controls", true)
     .attr("role", "group").attr("aria-label", "Component selection");
   const actionButton = (label: string, key: string, action: () => void) => {
     actions.append("button").attr("type", "button").attr("data-focus-key", key).text(label)
@@ -35,7 +36,7 @@ export function renderComponentTable(
   actionButton("Clear", "select-clear", () => model.clearSelection());
   actionButton("Restore defaults", "select-defaults", () => model.restoreDefaults());
 
-  const refineLabel = section.append("label").classed("fobi-component-refine fobi-time-controls", true);
+  const refineLabel = toolbar.append("label").classed("fobi-component-refine fobi-time-controls", true);
   const refineInput = refineLabel.append("input").attr("type", "checkbox")
     .attr("data-focus-key", "refine")
     .property("checked", model.refine)

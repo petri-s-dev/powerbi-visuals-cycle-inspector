@@ -2,7 +2,12 @@ import type { CycleAnalysisInput } from "../../src/analysis/cycleAnalysis";
 import type { SpectrumBin } from "../../src/analysis/fourier";
 import type { TimeModel } from "../../src/analysis/timeModel";
 import { DEFAULT_POLICY } from "../../src/analysis/preparation";
-import { InspectorModel } from "../../src/inspector/inspectorModel";
+import {
+  InspectorModel,
+  INSPECTOR_SPLIT_MIN_HEIGHT,
+  INSPECTOR_SPLIT_MIN_WIDTH,
+  inspectorLayoutIsSplit,
+} from "../../src/inspector/inspectorModel";
 
 const time: TimeModel = {
   label: "days", interval: 1, secondsPerUnit: 86400, basis: "timestamp", clock: "calendar",
@@ -232,5 +237,12 @@ describe("inspector model", () => {
     expect(model.selectedDeviation).toBe(30);
     model.setTimeMode("signal");
     expect(model.selectedDeviation).toBeNull();
+  });
+
+  it("uses the side rail only when the container is both wide and tall", () => {
+    expect(inspectorLayoutIsSplit({ viewportWidth: INSPECTOR_SPLIT_MIN_WIDTH, viewportHeight: INSPECTOR_SPLIT_MIN_HEIGHT })).toBe(true);
+    expect(inspectorLayoutIsSplit({ viewportWidth: INSPECTOR_SPLIT_MIN_WIDTH - 1, viewportHeight: 900 })).toBe(false);
+    expect(inspectorLayoutIsSplit({ viewportWidth: 1200, viewportHeight: INSPECTOR_SPLIT_MIN_HEIGHT - 1 })).toBe(false);
+    expect(inspectorLayoutIsSplit({})).toBe(false);
   });
 });

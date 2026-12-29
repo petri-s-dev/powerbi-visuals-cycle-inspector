@@ -28,14 +28,21 @@ export function renderProfilePlot(
     .text(`Typical cycle · ${d3.format(".4~g")(1 / frequency)} ${data.time.label}. Grouped by position within the cycle after removing the fitted slope (${data.basis}).`);
   host.append("div").classed("fobi-inspector-legend", true)
     .text("Bars: observed average · Whiskers: ±1 SD · Line: fitted average · Dashed: overall mean");
-  const measuredWidth = host.node()?.clientWidth ?? options.container?.clientWidth;
+  const hostNode = host.node();
+  const measuredWidth = hostNode?.clientWidth ?? options.container?.clientWidth;
   const width = measuredWidth ? Math.max(1, measuredWidth - 24) : 396;
-  const height = 195;
+  // Fill the stacked plot stage; the 32px reserve covers the hover line and margins.
+  const usedHeight = hostNode
+    ? Array.from(hostNode.children).reduce((total, child) => total + (child as HTMLElement).offsetHeight, 0)
+    : 0;
+  const availableHeight = hostNode?.clientHeight ? hostNode.clientHeight - usedHeight - 32 : 0;
+  const height = Math.max(160, Math.floor(availableHeight));
   const left = width < 260 ? 38 : 58;
   const rightPad = width < 260 ? 4 : 8;
-  const bottom = 35;
+  const bottom = 31;
   const plotWidth = Math.max(1, width - left - rightPad);
-  const svg = host.append("svg").attr("width", "100%").attr("viewBox", `0 0 ${width} ${height}`)
+  const svg = host.append("svg").attr("width", "100%").attr("height", height)
+    .attr("viewBox", `0 0 ${width} ${height}`)
     .attr("role", "img").attr("aria-label", "Observed and fitted averages by position within the cycle");
   const valid = bins.filter((bin) => bin.count > 0);
   if (!valid.length) return;
@@ -45,7 +52,7 @@ export function renderProfilePlot(
   ])) as [number, number];
   if (extent[0] === extent[1]) { extent[0] -= 1; extent[1] += 1; }
   const x = d3.scaleLinear().domain([0, 1]).range([left, left + plotWidth]);
-  const y = d3.scaleLinear().domain(extent).nice().range([height - bottom, 8]);
+  const y = d3.scaleLinear().domain(extent).nice().range([height - bottom, 6]);
   const xTickCount = Math.max(2, Math.min(4, Math.floor(plotWidth / 70)));
   const yTickCount = Math.max(2, Math.min(4, Math.floor((height - bottom) / 35)));
   const axis = d3.axisBottom(x);

@@ -363,9 +363,10 @@ When `colorPalette.isHighContrast` is true, limit colors to:
   - `options.viewport` (and root `.fobi-compact` class) for **root-level mode**
     decisions: plot vs. compact plot spacing, overall chrome density.
   - CSS container queries (`container-type` + `@container (min-width: ...)`) for
-    **panels and embedded overlays** (`.fobi-inspector-layout` at 720px, math settings
-    breakpoints): a panel must respond to *its own* width, because an overlay can be
-    narrow inside a wide visual (or vice versa).
+    **panels and embedded overlays** (math settings breakpoints): a panel must respond
+    to *its own* width, because an overlay can be narrow inside a wide visual (or vice
+    versa). The Pattern breakdown stacks by default and uses its 840×560 px
+    width-and-height check from `inspectorLayoutIsSplit` for the side rail.
   - Avoid adopting a single global breakpoint pair (such as 420px/850px everywhere)
     that forces unrelated panels into modes mismatched to their container.
 - **`[Host/QA]`** Root container behavior: `.fobi-container` uses flex column with
@@ -395,8 +396,8 @@ When `colorPalette.isHighContrast` is true, limit colors to:
 
 - **`[Fobi UI]`** Page-level vs. local scrolling: root `.fobi-container` never
   scrolls horizontally. **Bounded, purposeful local table scroll wrappers are
-  allowed and expected** (`.fobi-inspector-table-scroll { overflow-x: auto }`,
-  `.fobi-component-table-scroll { max-height: 270px; overflow: auto }`). Do not ban
+  allowed and expected** (`.fobi-component-table-scroll { overflow-x: auto }`,
+  `.fobi-deviation-table-scroll { overflow-x: auto }`). Do not ban
   horizontal or inner table scrolling wholesale.
 - **`[Host/QA]`** Scrollbar quality (submission-testing): scrollbars must exist
   when needed, not be excessively wide/tall, and work at different visual sizes and

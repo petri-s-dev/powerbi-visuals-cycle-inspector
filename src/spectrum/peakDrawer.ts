@@ -157,8 +157,8 @@ export class PeakDrawer {
       .append("button")
       .classed("fobi-btn", true)
       .attr("type", "button").property("disabled", true)
-      .attr("aria-label", "Open combined cycle inspector")
-      .attr("title", "Open Cycle inspector for a combined set of families")
+      .attr("aria-label", "Open combined pattern breakdown")
+      .attr("title", "Open Pattern breakdown for a combined set of families")
       .text("Combined cycles")
       .on("click", () => {
         if (!this.disposed) callbacks.onCombined();

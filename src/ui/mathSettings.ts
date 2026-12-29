@@ -307,7 +307,7 @@ export class MathSettings {
       .text(cycleRangeLabel(display.minPeriod.value, display.maxPeriod.value, time));
     welch.append("p").text("The search range limits candidate periods shown. Resolution still depends on window length and noise.");
 
-    const calendar = section("Cycle fitting", "Optional fixed-day suggestions for fits in the Cycle inspector.");
+    const calendar = section("Cycle fitting", "Optional fixed-day suggestions for fits in the Pattern breakdown.");
     toggle(calendar, "Suggest fixed-day calendar fits", "spectrum", "calendarSuggestions", display.calendarSuggestions.value);
     calendar.append("p").text("This affects fit suggestions only; it does not change the time model or spectrum. Weekly and fortnightly periods are fixed days. Months, quarters and years use approximate fixed lengths. Locks remain explicit and leave the spectrum unchanged.");
 

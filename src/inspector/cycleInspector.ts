@@ -10,24 +10,28 @@ import type { TimeRange } from "../analysis/timeGrid";
 import { renderTimePlot, RESIDUAL_SERIES_COLOR, TimePlotHandle } from "./inspectorTimePlot";
 import { DragMode, ZoomHistory } from "../ui/zoomHistory";
 import { removeD3Listeners } from "../ui/domLifecycle";
-import { InspectorModel, InspectorOptions, InspectorView, TimeMode } from "./inspectorModel";
+import { InspectorModel, InspectorOptions, InspectorView, inspectorLayoutIsSplit, TimeMode } from "./inspectorModel";
 import { renderProfilePlot } from "./inspectorProfilePlot";
 import { renderComponentTable } from "./inspectorComponentTable";
 import { renderInspectorSummary } from "./inspectorSummary";
 import { renderResidualDetails } from "./inspectorResidualDetails";
 
-export interface InspectorDragModeAccess {
+interface InspectorDragModeAccess {
   getDragMode: () => DragMode;
   setDragMode: (mode: DragMode) => void;
 }
 
 /**
- * Full-container Cycle inspector. The header, chart/time navigation, body and
- * action footer are built once; renders replace only the main and side columns.
+ * Full-container Pattern breakdown workspace. The header, chart/time navigation,
+ * body and action footer are built once; renders replace the summary, main plot
+ * and side component columns. The default layout stacks the summary strip and
+ * full-height plot above the full-width component table; wide, tall containers
+ * move the summary and components into a side rail.
  */
 export class CycleInspector {
   private panel: d3.Selection<HTMLDivElement, unknown, null, undefined>;
   private body: d3.Selection<HTMLDivElement, unknown, null, undefined>;
+  private summaryCol: d3.Selection<HTMLDivElement, unknown, null, undefined>;
   private mainCol: d3.Selection<HTMLDivElement, unknown, null, undefined>;
   private sideCol: d3.Selection<HTMLDivElement, unknown, null, undefined>;
   private closeButton: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
@@ -48,49 +52,51 @@ export class CycleInspector {
   private methodOpen = false;
   private analyze: (values: number[], mode: AnalysisMode, label: string, frequencies: number[], cycles: RemovedCycle[]) => string | null;
   private dragModeAccess: InspectorDragModeAccess;
-  private onContextMenu: ContextMenuHandler | null;
+  private onContextMenu: ContextMenuHandler;
   private opener: HTMLElement | null = null;
   private disposed = false;
 
   constructor(
     root: d3.Selection<HTMLDivElement, unknown, null, undefined>,
     analyze: (values: number[], mode: AnalysisMode, label: string, frequencies: number[], cycles: RemovedCycle[]) => string | null,
-    dragModeAccess: InspectorDragModeAccess = { getDragMode: () => "zoom", setDragMode: () => {} },
-    onContextMenu?: ContextMenuHandler,
+    dragModeAccess: InspectorDragModeAccess,
+    onContextMenu: ContextMenuHandler,
   ) {
     this.analyze = analyze;
     this.dragModeAccess = dragModeAccess;
-    this.onContextMenu = onContextMenu ?? null;
+    this.onContextMenu = onContextMenu;
     this.panel = root.append("div").classed("fobi-inspector", true).attr("role", "region")
-      .attr("aria-label", "Cycle inspector").style("display", "none");
+      .attr("aria-label", "Pattern breakdown").style("display", "none");
 
     const header = this.panel.append("div").classed("fobi-inspector-header", true);
     const title = header.append("div").classed("fobi-inspector-title", true);
     this.closeButton = title.append("button").attr("type", "button").classed("fobi-inspector-close", true)
       .attr("aria-label", "Back to spectrum").text("← Spectrum");
-    title.append("strong").text("Cycle inspector");
+    title.append("strong").text("Pattern breakdown");
     this.levelBadge = title.append("span").classed("fobi-inspector-level", true);
 
-    const nav = this.panel.append("div").classed("fobi-inspector-nav", true);
-    const views = nav.append("div").classed("fobi-inspector-views", true)
+    const controls = header.append("div").classed("fobi-inspector-controls", true);
+    const views = controls.append("div").classed("fobi-inspector-views", true)
       .attr("role", "group").attr("aria-label", "Chart");
     this.viewProfileButton = views.append("button").attr("type", "button")
       .attr("data-focus-key", "view-profile").text("Cycle profile");
     this.viewTimeButton = views.append("button").attr("type", "button")
       .attr("data-focus-key", "view-time").text("Time");
 
-    this.timeModeGroup = nav.append("div").classed("fobi-inspector-time-modes", true)
+    this.timeModeGroup = controls.append("div").classed("fobi-inspector-time-modes", true)
       .attr("role", "group").attr("aria-label", "Time series");
     this.signalButton = this.timeModeGroup.append("button").attr("type", "button")
       .attr("data-focus-key", "time-mode-signal").text("Signal & fit");
     this.residualButton = this.timeModeGroup.append("button").attr("type", "button")
       .attr("data-focus-key", "time-mode-residual").text("Residual");
 
-    this.profileHint = this.panel.append("div").classed("fobi-inspector-nav-hint", true)
-      .attr("role", "status").attr("aria-live", "polite").style("display", "none");
+    // The disabled profile reason also lives in the button tooltip; keep it available to assistive tech.
+    this.profileHint = controls.append("div").classed("fobi-visually-hidden", true)
+      .attr("role", "status").attr("aria-live", "polite");
 
     this.body = this.panel.append("div").classed("fobi-inspector-body", true);
     const layout = this.body.append("div").classed("fobi-inspector-layout", true);
+    this.summaryCol = layout.append("div").classed("fobi-inspector-summary-region", true);
     this.mainCol = layout.append("div").classed("fobi-inspector-main", true);
     this.sideCol = layout.append("div").classed("fobi-inspector-side", true);
 
@@ -102,8 +108,9 @@ export class CycleInspector {
     this.isolateActionButton = actions.append("button").attr("type", "button")
       .classed("fobi-inspector-secondary-action", true).attr("data-focus-key", "action-isolated")
       .text("Isolate selected waves →");
-    this.actionStatus = footer.append("div").classed("fobi-inspector-action-status", true)
-      .attr("role", "status").attr("aria-live", "polite").style("display", "none");
+    this.actionStatus = footer.append("div")
+      .classed("fobi-inspector-action-status fobi-inspector-action-empty", true)
+      .attr("role", "status").attr("aria-live", "polite");
 
     this.closeButton.on("click", () => this.close());
     this.panel.on("keydown", (event: KeyboardEvent) => {
@@ -189,6 +196,7 @@ export class CycleInspector {
     if (this.disposed) return;
     this.timePlotHandle?.dispose();
     this.timePlotHandle = null;
+    this.summaryCol.selectAll("*").remove();
     this.mainCol.selectAll("*").remove();
     this.sideCol.selectAll("*").remove();
     this.panel.style("display", "none");
@@ -236,6 +244,7 @@ export class CycleInspector {
     if (this.model.view === "profile" && !this.model.canShowProfile) this.model.setView("time");
     this.timePlotHandle?.dispose();
     this.timePlotHandle = null;
+    this.summaryCol.selectAll("*").remove();
     this.mainCol.selectAll("*").remove();
     this.sideCol.selectAll("*").remove();
     const data = this.model.analysis;
@@ -243,12 +252,12 @@ export class CycleInspector {
     const resolved = this.model.resolvedFit();
     this.updateShell();
     this.renderMain(data, resolved, highContrast);
-    renderInspectorSummary(this.sideCol, {
+    renderInspectorSummary(this.summaryCol, {
       model: this.model, resolved, methodOpen: this.methodOpen,
       onMethodToggle: (open) => { this.methodOpen = open; },
     });
     renderComponentTable(this.sideCol, this.model, resolved, (focusKey) => this.refresh(focusKey));
-    if (this.model.view === "time" && this.model.timeMode === "residual" && resolved.fit.ok === true) {
+    if (this.model.view === "time" && this.model.timeMode === "residual") {
       renderResidualDetails(this.sideCol, {
         data, fit: resolved.fit,
         onSelectDeviation: (index) => this.selectDeviation(index),
@@ -259,6 +268,9 @@ export class CycleInspector {
   private updateShell(): void {
     const data = this.model.analysis;
     if (!data) return;
+    const split = inspectorLayoutIsSplit(this.model.inspectorOptions);
+    this.panel.classed("fobi-inspector-split", split);
+    this.updateMainHeight(split);
     this.levelBadge.text(data.isolated ? "Isolated waves" : data.level ? `Residual ${data.level}` : "Original");
     const canProfile = this.model.canShowProfile;
     const profileReason = this.model.profileUnavailableReason();
@@ -267,7 +279,7 @@ export class CycleInspector {
       .attr("title", canProfile ? "Cycle profile of the selected family" : profileReason);
     this.viewTimeButton.attr("aria-pressed", String(this.model.view === "time"))
       .attr("title", "Time-domain signal, fit and residual");
-    this.profileHint.style("display", canProfile ? "none" : "block").text(canProfile ? "" : profileReason);
+    this.profileHint.text(canProfile ? "" : profileReason);
     this.timeModeGroup.style("display", this.model.view === "time" ? "inline-flex" : "none")
       .attr("aria-hidden", String(this.model.view !== "time"));
     this.signalButton.attr("aria-pressed", String(this.model.timeMode === "signal"));
@@ -283,9 +295,29 @@ export class CycleInspector {
       .attr("title", isolateState.allowed ? "Show a spectrum of only the selected fitted oscillations, without level or trend" : isolateState.reason);
     const status = this.model.analysisError || (!residualState.allowed ? residualState.reason : "") ||
       (!isolateState.allowed ? isolateState.reason : "");
-    this.actionStatus.style("display", status ? "block" : "none")
+    this.actionStatus
       .classed("fobi-inspector-action-error", Boolean(this.model.analysisError))
+      .classed("fobi-inspector-action-empty", !status)
+      .attr("title", status || null)
       .text(status);
+  }
+
+  /**
+   * Give the plot a definite height so the component list below can expand naturally
+   * instead of fighting the plot for a bounded flex slice. In the side-rail layout the
+   * plot matches the visible body height while long component lists scroll the body.
+   */
+  private updateMainHeight(split: boolean): void {
+    const bodyNode = this.body.node();
+    const bodyInner = bodyNode ? bodyNode.clientHeight - 14 : 0;
+    const viewportHeight = this.model.inspectorOptions.viewportHeight ?? 0;
+    const available = bodyInner > 0 ? bodyInner : Math.max(0, viewportHeight - 130);
+    if (available <= 0) {
+      this.mainCol.style("height", null);
+      return;
+    }
+    const height = split ? available : Math.max(280, Math.min(520, Math.round(available * 0.68)));
+    this.mainCol.style("height", `${height}px`);
   }
 
   private renderMain(data: CycleAnalysisInput, resolved: ResolvedCycleFit, highContrast: boolean): void {
@@ -312,23 +344,19 @@ export class CycleInspector {
       });
       return;
     }
-    if (fit.ok === false) {
-      this.mainCol.append("p").attr("role", "status").text(fit.message);
-      this.mainCol.append("div").classed("fobi-inspector-emptyplot", true)
-        .text("Select components to show the time view.");
-      return;
-    }
     this.renderTimeView(data, fit, resolved, highContrast);
   }
 
   private renderTimeView(
     data: CycleAnalysisInput,
-    fit: Extract<CycleFit, { ok: true }>,
+    fit: CycleFit,
     resolved: ResolvedCycleFit,
     highContrast: boolean,
   ): void {
+    const valid = fit.ok === true;
     const residual = this.model.timeMode === "residual";
-    const legend = this.mainCol.append("div").classed("fobi-inspector-legend fobi-inspector-legend-row", true);
+    const chartBar = this.mainCol.append("div").classed("fobi-inspector-chart-bar", true);
+    const legend = chartBar.append("div").classed("fobi-inspector-legend fobi-inspector-legend-row", true);
     const legendText = legend.append("span").classed("fobi-inspector-legend-text", true);
     if (highContrast) {
       legendText.text(residual ? "Solid: residual · Dashed: trend · Dotted: ±2 RMSE"
@@ -344,52 +372,79 @@ export class CycleInspector {
       swatch(RESIDUAL_SERIES_COLOR, residual ? "Residual" : "Fitted");
       if (residual) legendText.append("span").text(" · Dashed: trend · Shading: ±2 RMSE");
     }
-
-    if (residual) {
-      const label = legend.append("label").classed("fobi-inline-toggle", true);
-      label.append("input").attr("type", "checkbox").attr("data-focus-key", "show-original")
-        .property("checked", this.model.showOriginal)
-        .on("change", (event: Event) => {
-          this.model.setShowOriginal((event.target as HTMLInputElement).checked);
-          this.refresh("show-original");
-        });
-      label.append("span").text("Original signal");
-    } else {
-      const controls = this.mainCol.append("div").classed("fobi-time-controls", true);
-      const toggle = (labelText: string, key: string, checked: boolean, change: (value: boolean) => void) => {
-        const row = controls.append("label");
-        row.append("input").attr("type", "checkbox").attr("data-focus-key", key)
-          .property("checked", checked)
-          .on("change", (event: Event) => {
-            change((event.target as HTMLInputElement).checked);
-            this.refresh(key);
-          });
-        row.append("span").text(labelText);
-      };
-      toggle("Show linear trend", "show-trend", this.model.showTrend, (value) => this.model.setShowTrend(value));
-      toggle("Show ±2 RMSE band", "show-band", this.model.showBand, (value) => this.model.setShowBand(value));
-      toggle("Show individual family waves", "show-waves", this.model.showWaves, (value) => this.model.setShowWaves(value));
-      if (this.model.showBand) controls.append("span").text("Descriptive in-sample band");
+    if (!residual && this.model.showBand && valid) {
+      legendText.append("span").text(" · Descriptive in-sample band");
     }
 
-    const period = Math.max(...fit.components.map((component) => 1 / component.frequency));
-    this.timePlotHandle = renderTimePlot(this.mainCol, [data.values, residual ? fit.residual : fit.fitted], {
-      time: data.time, defaultSpan: 10 * period, trend: !residual && this.model.showTrend ? fit : null,
-      bandRmse: !residual && this.model.showBand ? fit.rmse : null, comparisonLabel: residual ? "Residual" : "Fit",
-      yAxisLabel: data.logTransform ? "log1p(value)" : "Prepared value",
-      showZoomSlider: this.model.inspectorOptions.showZoomSlider,
-      selectionIds: this.model.inspectorOptions.selectionIds,
-      onContextMenu: this.onContextMenu ?? undefined,
-      history: this.timeZoomHistory,
-      getDragMode: () => this.dragModeAccess.getDragMode(),
-      setDragMode: (mode) => this.dragModeAccess.setDragMode(mode),
-      waves: !residual && this.model.showWaves
-        ? familyWaves(fit.components, resolved.peaks, data.time.interval, data.values.length) : [],
-      residual: residual ? {
-        reference: fit, rmse: fit.rmse, showOriginal: this.model.showOriginal,
-        selectedIndex: this.model.selectedDeviation,
-      } : undefined,
-    }, this.timeRange, (range) => { this.timeRange = range; });
+    // Overlay toggles stay in one shared row so mode changes cannot alter the plot-height budget.
+    const overlays = chartBar.append("div").classed("fobi-time-controls fobi-chart-overlays", true);
+    const toggle = (
+      labelText: string,
+      compactText: string | null,
+      key: string,
+      checked: boolean,
+      change: (value: boolean) => void,
+    ) => {
+      const row = overlays.append("label");
+      row.append("input").attr("type", "checkbox").attr("data-focus-key", key)
+        .property("checked", checked)
+        .property("disabled", !valid)
+        .on("change", (event: Event) => {
+          change((event.target as HTMLInputElement).checked);
+          this.refresh(key);
+        });
+      if (compactText) {
+        row.append("span").classed("fobi-toggle-full", true).text(labelText);
+        row.append("span").classed("fobi-toggle-compact", true).text(compactText);
+      } else {
+        row.append("span").text(labelText);
+      }
+    };
+    if (residual) {
+      toggle("Original signal", null, "show-original", this.model.showOriginal, (value) => this.model.setShowOriginal(value));
+    } else {
+      toggle("Show linear trend", "Trend", "show-trend", this.model.showTrend, (value) => this.model.setShowTrend(value));
+      toggle("Show ±2 RMSE band", "±2 RMSE band", "show-band", this.model.showBand, (value) => this.model.setShowBand(value));
+      toggle("Show individual family waves", "Family waves", "show-waves", this.model.showWaves, (value) => this.model.setShowWaves(value));
+    }
+
+    const period = valid ? Math.max(...fit.components.map((component) => 1 / component.frequency)) : data.time.interval;
+    const emptyMessage = valid ? undefined
+      : this.model.selectedCount === 0 ? "Select components to show the time view." : fit.message;
+    this.timePlotHandle = renderTimePlot(
+      this.mainCol,
+      valid ? [data.values, residual ? fit.residual : fit.fitted] : [data.values, data.values],
+      {
+        time: data.time, defaultSpan: 10 * period,
+        trend: valid && !residual && this.model.showTrend ? fit : null,
+        bandRmse: valid && !residual && this.model.showBand ? fit.rmse : null,
+        comparisonLabel: residual ? "Residual" : "Fit",
+        yAxisLabel: data.logTransform ? "log1p(value)" : "Prepared value",
+        showZoomSlider: this.model.inspectorOptions.showZoomSlider,
+        selectionIds: this.model.inspectorOptions.selectionIds,
+        onContextMenu: this.onContextMenu,
+        history: this.timeZoomHistory,
+        getDragMode: () => this.dragModeAccess.getDragMode(),
+        setDragMode: (mode) => this.dragModeAccess.setDragMode(mode),
+        waves: valid && !residual && this.model.showWaves
+          ? familyWaves(fit.components, resolved.peaks, data.time.interval, data.values.length) : [],
+        empty: valid ? undefined : { message: emptyMessage ?? "", waves: !residual && this.model.showWaves },
+        residual: valid && residual ? {
+          reference: fit, rmse: fit.rmse, showOriginal: this.model.showOriginal,
+          selectedIndex: this.model.selectedDeviation,
+        } : undefined,
+      },
+      this.timeRange,
+      (range) => { this.timeRange = range; },
+      chartBar,
+    );
+    if (!residual && this.model.showWaves) {
+      const mainNode = this.mainCol.node();
+      if (mainNode) {
+        // Keep the primary plot at its normal height and let the wave strip extend the column below it.
+        this.mainCol.style("height", `${Math.max(mainNode.clientHeight, Math.ceil(mainNode.scrollHeight))}px`);
+      }
+    }
   }
 
   private selectDeviation(index: number): void {
