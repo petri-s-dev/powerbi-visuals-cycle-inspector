@@ -5,7 +5,12 @@ import * as d3 from "d3";
 import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 
 import { SpectrumBin, ProcessingOptions } from "./analysis/fourier";
-import { VisualFormattingSettingsModel } from "./settings";
+import {
+  CALCULATIONS_SPECTRUM_PROPERTIES,
+  DISPLAY_SPECTRUM_PROPERTIES,
+  VisualFormattingSettingsModel,
+  formattingCardDefaults,
+} from "./settings";
 import {
   getRememberedVisualUpdate,
   rememberVisualUpdate,
@@ -185,7 +190,7 @@ export class Visual implements IVisual {
     }, () => {
       if (!this.destroyed) { this.timeModelSettings.close(); this.chartSettings.close(); }
     }, () => {
-      if (!this.destroyed) this.resetFormattingDefaults();
+      if (!this.destroyed) this.resetCalculationsDefaults();
     }, utilityGroup);
     this.chartSettings = new ChartSettings(root, (object, properties) => {
       if (this.destroyed) return;
@@ -399,9 +404,9 @@ export class Visual implements IVisual {
         .append("span").classed("fobi-status-summary", true).text(summary);
       if (warnings.length) {
         const notes = this.statusBanner.append("details").classed("fobi-analysis-notes", true).property("open", notesOpen);
-        notes.append("summary").text(`Analysis notes (${warnings.length})`);
+        notes.append("summary").text(`Notes (${warnings.length})`);
         const content = notes.append("div").classed("fobi-status-notes", true);
-        content.append("div").text("These notes do not block the analysis.");
+        content.append("div").text("These notes do not block the inspector.");
         const list = content.append("ul");
         for (const warning of warnings) list.append("li").text(warning);
       }
@@ -526,49 +531,20 @@ export class Visual implements IVisual {
     this.redraw();
   }
 
-  private resetFormattingDefaults(): void {
+  private resetCalculationsDefaults(): void {
+    const defaults = new VisualFormattingSettingsModel();
     this.host.persistProperties({
       merge: [
-        {
-          objectName: "time", selector: null, properties: {
-            inputType: "auto", timestampMode: "auto", unit: "days", sampleInterval: 1, intervalUnit: "days",
-            customLabel: "units", customSeconds: 1,
-          },
-        },
-        {
-          objectName: "preparation", selector: null, properties: {
-            timeBasis: "calendar", duplicates: "reject", gaps: "reject", holidays: "",
-            expectedIntervalMode: "auto", expectedInterval: 1, expectedUnit: "days", maxInterpolationGap: 3,
-          },
-        },
-        {
-          objectName: "processing", selector: null, properties: {
-            logTransform: true, detrendMode: "linear", detrendWindow: 14,
-            welchSegmentLengthAuto: false, welchSegmentLength: 128, welchOverlap: 0.5,
-          },
-        },
-        {
-          objectName: "spectrum", selector: null, properties: {
-            normalizePower: false, maxPower: 0, powerScale: "sqrt", focusDominant: true,
-            zoomSlider: true, logXAxis: false, minPeriod: 2, maxPeriod: 90,
-            colorHarmonics: true, calendarSuggestions: true,
-          },
-        },
-        {
-          objectName: "markers", selector: null, properties: { show: true, lift: 4, size: 9 },
-        },
+        formattingCardDefaults(defaults.processingCard),
+        formattingCardDefaults(defaults.spectrumCard, CALCULATIONS_SPECTRUM_PROPERTIES),
       ],
     });
   }
 
   private resetChartFormattingDefaults(): void {
+    const defaults = new VisualFormattingSettingsModel();
     this.host.persistProperties({
-      merge: [{
-        objectName: "spectrum", selector: null, properties: {
-          normalizePower: false, maxPower: 0, powerScale: "sqrt", focusDominant: true,
-          zoomSlider: true, logXAxis: false, colorHarmonics: true,
-        },
-      }],
+      merge: [formattingCardDefaults(defaults.spectrumCard, DISPLAY_SPECTRUM_PROPERTIES)],
     });
   }
 

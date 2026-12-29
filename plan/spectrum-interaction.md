@@ -6,7 +6,7 @@ Hover snaps to the nearest visible bin. Unassigned bins get a single-bin outline
 
 Clicking a lobe assigned to a detected family selects that family's peaks and opens its Cycle profile in the Cycle inspector; unassigned bins are inert and double-click does nothing. The visual keeps no selection state and no selection text above the plot. Return from the inspector preserves the current zoom. Right-click (and touch long-press) opens the Power BI host context menu via `selectionManager.showContextMenu` wired by the visual (AppSource policy 1180.2); right-click is not a local selection gesture.
 
-Peak details, relative power and cycles per window are in the expanded Families table family. Each family row has an icon Inspect action, and **Combined cycles** above the plot opens the default combined component set in Time view. The inspector consolidates family and component selection into one editable peak table shared by the Cycle profile and Time views.
+Peak details, relative power and cycles per window are in the expanded Families table family. Each family row has an icon Inspect action, and **Waveforms** above the plot opens the default combined component set in Time view. The inspector consolidates family and component selection into one editable peak table shared by the Cycle profile and Time views.
 
 Context-menu contract:
 - The visual root handles the browser `contextmenu` event for right-click and touch long-press, prevents the browser menu, and passes viewport `clientX`/`clientY` coordinates to Power BI.

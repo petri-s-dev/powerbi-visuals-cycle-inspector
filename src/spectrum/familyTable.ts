@@ -147,7 +147,7 @@ export class FamilyTable {
         row.append("td");
         return;
       }
-      this.iconButton(row.append("td").node()!, `Open Pattern breakdown for family ${id + 1}`, `inspect-${id}`, "inspect",
+      this.iconButton(row.append("td").node()!, `Open Waveforms for family ${id + 1}`, `inspect-${id}`, "inspect",
         () => this.action({ kind: "inspect", id })).classed("fobi-inspect-button", true);
       const zoom = this.iconButton(row.append("td").node()!, `Zoom to family ${id + 1}`,
         `zoom-${id}-${bin.frequency}`, "zoom", () => this.action({ kind: "zoom", bin }));

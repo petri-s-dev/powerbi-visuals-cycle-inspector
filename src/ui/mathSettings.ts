@@ -52,14 +52,14 @@ export class MathSettings {
     this.container = root.node()!;
     this.button = buttonHost.append("button").classed("fobi-math-button", true)
       .attr("type", "button").attr("aria-expanded", "false")
-      .attr("title", "Change signal processing and spectrum calculation").text("Analysis")
+      .attr("title", "Change signal processing and spectrum calculation").text("Calculations")
       .on("click", () => {
         this.open = !this.open;
         if (this.open) this.onOpen();
         this.render(this.open);
       });
     this.panel = root.append("div").classed("fobi-panel fobi-math-settings", true)
-      .attr("role", "region").attr("aria-label", "Analysis").style("display", "none")
+      .attr("role", "region").attr("aria-label", "Calculations").style("display", "none")
       .on("keydown", (event: KeyboardEvent) => {
         if (event.key === "Escape") { event.stopPropagation(); this.close(); this.button.node()?.focus(); }
       });
@@ -96,14 +96,14 @@ export class MathSettings {
     });
     this.panel.selectAll("*").remove();
     const header = this.panel.append("div").classed("fobi-panel-header", true);
-    const title = header.append("strong").attr("tabindex", "-1").text("Analysis");
+    const title = header.append("strong").attr("tabindex", "-1").text("Calculations");
     const headerActions = header.append("div").classed("fobi-panel-header-actions", true);
     headerActions.append("button").attr("type", "button").classed("fobi-settings-reset", true)
-      .text("Reset to defaults")
-      .attr("title", "Restore all formatting settings to their defaults")
+      .text("Reset calculation defaults")
+      .attr("title", "Restore calculation settings to their defaults")
       .on("click", () => this.resetSettings());
     const closeButton = headerActions.append("button").attr("type", "button").classed("fobi-panel-close", true)
-      .attr("aria-label", "Close analysis").attr("title", "Close analysis");
+      .attr("aria-label", "Close calculations").attr("title", "Close calculations");
     appendCloseIcon(closeButton.node()!);
     closeButton.on("click", () => { this.close(); this.button.node()?.focus(); });
     const { timeModel, spectrum } = this.view;
@@ -156,7 +156,7 @@ export class MathSettings {
       if (help) details(labelWrap, help);
     };
 
-    const signal = section("Pre-processing", "These settings change the values used to calculate the spectrum.");
+    const signal = section("Preparations", "These settings change the values used to calculate the spectrum.");
     toggle(signal, "Compress large values (log1p)", "processing", "logTransform", proc.logTransform.value, {
       id: "log",
       label: "Help with log1p",
@@ -307,7 +307,7 @@ export class MathSettings {
       .text(cycleRangeLabel(display.minPeriod.value, display.maxPeriod.value, time));
     welch.append("p").text("The search range limits candidate periods shown. Resolution still depends on window length and noise.");
 
-    const calendar = section("Cycle fitting", "Optional fixed-day suggestions for fits in the Pattern breakdown.");
+    const calendar = section("Cycle fitting", "Optional fixed-day suggestions for fits in the Waveforms workspace.");
     toggle(calendar, "Suggest fixed-day calendar fits", "spectrum", "calendarSuggestions", display.calendarSuggestions.value);
     calendar.append("p").text("This affects fit suggestions only; it does not change the time model or spectrum. Weekly and fortnightly periods are fixed days. Months, quarters and years use approximate fixed lengths. Locks remain explicit and leave the spectrum unchanged.");
 

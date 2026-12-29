@@ -7,6 +7,8 @@ import { timeDate } from "../analysis/timeGrid";
 export interface ResidualDetailsOptions {
   data: CycleAnalysisInput;
   fit: CycleFit;
+  helpOpen: boolean;
+  onHelpToggle: (open: boolean) => void;
   onSelectDeviation: (index: number) => void;
 }
 
@@ -24,9 +26,12 @@ export function renderResidualDetails(
   const heading = section.append("div").classed("fobi-residual-details-head", true);
   heading.append("strong").text("Largest deviations");
   heading.append("span").text(" - select a row to inspect");
-  heading.append("button").attr("type", "button").classed("fobi-residual-help", true)
-    .attr("aria-label", `About largest deviations: ${explanation}`)
+  const help = heading.append("details").classed("fobi-residual-help", true)
+    .property("open", options.helpOpen)
+    .on("toggle", () => options.onHelpToggle(help.property("open")));
+  help.append("summary").attr("aria-label", `About largest deviations: ${explanation}`)
     .attr("title", explanation).text("?");
+  help.append("p").text(explanation);
   const filledCount = data.filledSlots?.filter(Boolean).length ?? 0;
   if (filledCount) section.append("p")
     .text(`${filledCount} filled slot${filledCount === 1 ? "" : "s"} excluded from this ranking. The fit and RMSE still include them.`);

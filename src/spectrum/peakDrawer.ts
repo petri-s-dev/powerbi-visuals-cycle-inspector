@@ -157,9 +157,9 @@ export class PeakDrawer {
       .append("button")
       .classed("fobi-btn", true)
       .attr("type", "button").property("disabled", true)
-      .attr("aria-label", "Open combined pattern breakdown")
-      .attr("title", "Open Pattern breakdown for a combined set of families")
-      .text("Combined cycles")
+      .attr("aria-label", "Open Waveforms")
+      .attr("title", "Open Waveforms for a combined set of families")
+      .text("Waveforms")
       .on("click", () => {
         if (!this.disposed) callbacks.onCombined();
       });

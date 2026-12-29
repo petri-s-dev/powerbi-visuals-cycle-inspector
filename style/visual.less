@@ -1681,6 +1681,7 @@
   margin: 0;
   p { margin: 5px 0; }
   .fobi-residual-details-head {
+    position: relative;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -1690,22 +1691,45 @@
   }
   .fobi-residual-help {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
     margin: 0 0 0 5px;
-    padding: 0;
-    border: 1px solid var(--fobi-border, #cbd5e1);
-    border-radius: 50%;
-    background: transparent;
     color: var(--fobi-muted, #475569);
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1;
-    cursor: help;
+    summary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      box-sizing: border-box;
+      padding: 0;
+      border: 1px solid var(--fobi-border, #cbd5e1);
+      border-radius: 50%;
+      color: var(--fobi-muted, #475569);
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1;
+      list-style: none;
+      cursor: pointer;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary:hover { color: var(--fobi-accent, #2563eb); border-color: var(--fobi-accent, #2563eb); }
+    p {
+      position: absolute;
+      top: calc(100% + 2px);
+      left: 0;
+      right: 0;
+      z-index: 3;
+      margin: 0;
+      padding: 7px 9px;
+      border: 1px solid var(--fobi-border, #cbd5e1);
+      border-radius: 4px;
+      background: var(--fobi-surface, #fff);
+      color: var(--fobi-text, #334155);
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+      font-size: 11px;
+      font-weight: 400;
+      line-height: 1.4;
+    }
   }
-  .fobi-residual-help:hover { color: var(--fobi-accent, #2563eb); border-color: var(--fobi-accent, #2563eb); }
   .fobi-deviation-table-scroll { overflow-x: auto; }
   .fobi-deviation-table {
     width: 100%;
@@ -2223,12 +2247,13 @@
     border-color: var(--fobi-text);
   }
 
-  .fobi-residual-details .fobi-residual-help {
+  .fobi-residual-details .fobi-residual-help summary,
+  .fobi-residual-details .fobi-residual-help p {
     background: var(--fobi-surface);
     color: var(--fobi-text);
     border-color: var(--fobi-text);
   }
-  .fobi-residual-details .fobi-residual-help:hover {
+  .fobi-residual-details .fobi-residual-help summary:hover {
     color: var(--fobi-selected);
     border-color: var(--fobi-selected);
   }
@@ -2309,6 +2334,8 @@
     button,
     input,
     select,
+    .fobi-residual-help summary,
+    .fobi-residual-help p,
     .fobi-inspector,
     .fobi-component-editor,
     .fobi-family-table,

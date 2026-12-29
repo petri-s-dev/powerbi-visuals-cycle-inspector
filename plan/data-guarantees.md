@@ -17,7 +17,7 @@ Fobi estimates periodicity in one supplied numeric Values field. It does not est
 
 The inspector fits the prepared primary series after optional log1p transformation and before detrending. Negative inputs are clipped when log1p is enabled. The fit includes an intercept and jointly estimated sine and cosine terms at detected or refined frequencies. Explicit calendar locks take precedence over refinement. Phase is relative to the first grid position, with time in the displayed unit. Excluded slots remain excluded.
 
-Family assignments and fitted curves are estimates. Close frequencies, Nyquist components, insufficient samples and unstable fits can make estimates unavailable. Combined cycles uses up to 12 strongest detected peaks. R² and RMSE describe the fit on the transformed basis.
+Family assignments and fitted curves are estimates. Close frequencies, Nyquist components, insufficient samples and unstable fits can make estimates unavailable. Waveforms uses up to 12 strongest detected peaks. R² and RMSE describe the fit on the transformed basis.
 
 Residual analysis subtracts fitted oscillations while retaining the level, then applies the existing detrending and Welch processing without transforming again. The original and residual share a power scale. Display-only hiding leaves the analysis unchanged. Residual CSV exports include the removed frequencies and fit basis. Isolated-wave views reconstruct only fitted oscillations without level or trend and do not alter the Power BI data model.
 

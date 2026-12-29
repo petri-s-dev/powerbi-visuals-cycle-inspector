@@ -365,7 +365,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
   - CSS container queries (`container-type` + `@container (min-width: ...)`) for
     **panels and embedded overlays** (math settings breakpoints): a panel must respond
     to *its own* width, because an overlay can be narrow inside a wide visual (or vice
-    versa). The Pattern breakdown stacks by default and uses its 840×560 px
+    versa). The Waveforms workspace stacks by default and uses its 840×560 px
     width-and-height check from `inspectorLayoutIsSplit` for the side rail.
   - Avoid adopting a single global breakpoint pair (such as 420px/850px everywhere)
     that forces unrelated panels into modes mismatched to their container.
@@ -441,7 +441,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
     label strategy so the group never clips itself silently.
   - **Label-width jitter:** Labels containing live counts (e.g. a tab labelled
     `Component set (12)`) change width every time selection count changes. Prefer a
-    stable concise label (`Cycle profile`, `Time`, `Signal & fit`, `Residual`) and
+    stable concise label (`Cycle profile`, `Time`, `Data vs fit`, `Residual`) and
     show the count in the summary or component-table header beside it so neighboring
     buttons do not jump on every click.
 - **Truncation vs. wrapping (`[Fobi UI]`):** Use the right rule per control type:
@@ -556,9 +556,9 @@ and Service (track each item in `plan/roadmap.md`, unchecked until verified):
    selection dimming vs. text colors, and focus outlines.
 3. **Resize matrix:** narrow/tall, narrow/short, minimum report size, medium and wide
    across main plot (with/without comparison, with/without residual banner, with/
-   without zoom slider), Families table open/expanded, Range popover, Analysis notes,
-   Time model (manually opened and blocked states), Analysis and Chart display (all groups/help open), and
-   Cycle Inspector (Cycle profile and Time views, Signal & fit and Residual modes,
+   without zoom slider), Families table open/expanded, Range popover, Notes,
+   Time model (manually opened and blocked states), Calculations and Display (all groups/help open), and
+   Waveforms (Cycle profile and Time views, Data vs fit and Residual modes,
    shared component table visible, Method & assumptions open, Largest deviations
    visible). Confirm no overlapping table
    headers, no mid-word button slicing, no page-level horizontal scrollbar, and

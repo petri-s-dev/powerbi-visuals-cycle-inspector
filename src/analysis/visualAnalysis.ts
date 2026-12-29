@@ -87,7 +87,7 @@ export function analyzeVisualData(
       if (!warning.includes("fewer than two cycles per Welch segment")) return warning;
       const length = primary.effectiveSegmentLength * time.interval;
       const half = length / 2;
-      return `Each analysis segment spans ${timeQuantity(length, time.label)}. Cycles longer than ${timeQuantity(half, time.label)} have fewer than two repeats per segment and are less well resolved.`;
+      return `Each segment spans ${timeQuantity(length, time.label)}. Cycles longer than ${timeQuantity(half, time.label)} complete fewer than two cycles per segment and are resolved less accurately.`;
     });
   const timeModel: TimeModelView = { ...timeModelWithBasis, time, diagnostics: prepared.diagnostics, warnings };
   return { kind: "ready", timeModel, time, primary: primary.bins,

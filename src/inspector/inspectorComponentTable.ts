@@ -21,7 +21,8 @@ export function renderComponentTable(
   const fit = resolved.fit;
   const section = host.append("section").classed("fobi-component-editor", true);
   const toolbar = section.append("div").classed("fobi-component-toolbar", true);
-  const head = toolbar.append("div").classed("fobi-component-head", true);
+  const head = toolbar.append("div").classed("fobi-component-head", true)
+    .attr("title", `Detected families and harmonic peaks. Check up to ${MAX_COMPONENTS} components to include in the joint fit.`);
   head.append("strong").text("Components");
   head.append("span").classed("fobi-inspector-note", true)
     .text(`${model.selectedCount} / ${MAX_COMPONENTS} selected`);
@@ -36,7 +37,10 @@ export function renderComponentTable(
   actionButton("Clear", "select-clear", () => model.clearSelection());
   actionButton("Restore defaults", "select-defaults", () => model.restoreDefaults());
 
-  const refineLabel = toolbar.append("label").classed("fobi-component-refine fobi-time-controls", true);
+  const refineLabel = toolbar.append("label").classed("fobi-component-refine fobi-time-controls", true)
+    .attr("title", data.segmentLength
+      ? "Search near each unlocked family's detected PSD peaks for a shared fundamental and harmonics before fitting. Turn off to fit at the detected bins."
+      : "No Welch segment length is available for refinement.");
   const refineInput = refineLabel.append("input").attr("type", "checkbox")
     .attr("data-focus-key", "refine")
     .property("checked", model.refine)
@@ -45,7 +49,6 @@ export function renderComponentTable(
       model.setRefine((event.target as HTMLInputElement).checked);
       refresh("refine");
     });
-  if (!data.segmentLength) refineInput.attr("title", "No Welch segment length is available for refinement.");
   refineLabel.append("span").text("Refine unlocked frequencies");
   if (model.selectionMessage) {
     section.append("p").classed("fobi-component-message", true).attr("role", "status").text(model.selectionMessage);

@@ -16,7 +16,7 @@ Clicking a family row does nothing. Use the icon Inspect action on the family ro
 
 ## Toolbar
 
-Combined cycles opens the Cycle inspector on the default combined component set in Time view, and Overtones toggles all overtone peaks. Family click and the Families Inspect action select that family's peaks and open Cycle profile; there is no scope switch or separate component-set mode. Families, Zoom Back, Full spectrum, Range and Export remain available above the plot. Zoom Back and Full spectrum stay visible and are disabled when unavailable. Restore original signal appears during residual analysis. The family picker, previous/next controls and common calendar annotations are removed.
+The Waveforms button opens the workspace on the default combined component set in Time view, and Overtones toggles all overtone peaks. Family click and the Families Inspect action select that family's peaks and open Cycle profile; there is no scope switch or separate component-set mode. Families, Zoom Back, Full spectrum, Range and Export remain available above the plot. Zoom Back and Full spectrum stay visible and are disabled when unavailable. Restore original signal appears during residual analysis. The family picker, previous/next controls and common calendar annotations are removed.
 
 ## Verification
 

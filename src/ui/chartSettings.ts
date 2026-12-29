@@ -20,14 +20,14 @@ export class ChartSettings {
     this.container = root.node()!;
     this.button = buttonHost.append("button").classed("fobi-chart-button", true)
       .attr("type", "button").attr("aria-expanded", "false")
-      .attr("title", "Change chart display and scaling").text("Chart display")
+      .attr("title", "Change display and scaling").text("Display")
       .on("click", () => {
         this.open = !this.open;
         if (this.open) this.onOpen();
         this.render(this.open);
       });
     this.panel = root.append("div").classed("fobi-panel fobi-chart-settings", true)
-      .attr("role", "region").attr("aria-label", "Chart display").style("display", "none")
+      .attr("role", "region").attr("aria-label", "Display").style("display", "none")
       .on("keydown", (event: KeyboardEvent) => {
         if (event.key === "Escape") { event.stopPropagation(); this.close(); this.button.node()?.focus(); }
       });
@@ -63,14 +63,14 @@ export class ChartSettings {
     });
     this.panel.selectAll("*").remove();
     const header = this.panel.append("div").classed("fobi-panel-header", true);
-    const title = header.append("strong").attr("tabindex", "-1").text("Chart display");
+    const title = header.append("strong").attr("tabindex", "-1").text("Display");
     const headerActions = header.append("div").classed("fobi-panel-header-actions", true);
     headerActions.append("button").attr("type", "button").classed("fobi-settings-reset", true)
       .text("Reset display defaults")
-      .attr("title", "Restore chart display settings to their defaults")
+      .attr("title", "Restore display settings to their defaults")
       .on("click", () => this.resetSettings());
     const closeButton = headerActions.append("button").attr("type", "button").classed("fobi-panel-close", true)
-      .attr("aria-label", "Close chart display").attr("title", "Close chart display");
+      .attr("aria-label", "Close display").attr("title", "Close display");
     appendCloseIcon(closeButton.node()!);
     closeButton.on("click", () => { this.close(); this.button.node()?.focus(); });
 
@@ -108,7 +108,7 @@ export class ChartSettings {
       return { row, labelWrap };
     };
 
-    const power = section("Power and axes", "These options change the spectrum geometry, not the underlying analysis.");
+    const power = section("Power and axes", "These options change the spectrum geometry, not the underlying calculations.");
     toggle(power, "Normalize power", "normalizePower", display.normalizePower.value,
       "Show each series relative to its highest peak.");
     const scaleKey = "spectrum.powerScale";

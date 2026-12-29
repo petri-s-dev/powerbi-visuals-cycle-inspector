@@ -22,7 +22,7 @@ interface InspectorDragModeAccess {
 }
 
 /**
- * Full-container Pattern breakdown workspace. The header, chart/time navigation,
+ * Full-container Waveforms workspace. The header, chart/time navigation,
  * body and action footer are built once; renders replace the summary, main plot
  * and side component columns. The default layout stacks the summary strip and
  * full-height plot above the full-width component table; wide, tall containers
@@ -50,6 +50,7 @@ export class CycleInspector {
   private timeZoomHistory = new ZoomHistory();
   private timePlotHandle: TimePlotHandle | null = null;
   private methodOpen = false;
+  private residualHelpOpen = false;
   private analyze: (values: number[], mode: AnalysisMode, label: string, frequencies: number[], cycles: RemovedCycle[]) => string | null;
   private dragModeAccess: InspectorDragModeAccess;
   private onContextMenu: ContextMenuHandler;
@@ -66,13 +67,13 @@ export class CycleInspector {
     this.dragModeAccess = dragModeAccess;
     this.onContextMenu = onContextMenu;
     this.panel = root.append("div").classed("fobi-inspector", true).attr("role", "region")
-      .attr("aria-label", "Pattern breakdown").style("display", "none");
+      .attr("aria-label", "Waveforms").style("display", "none");
 
     const header = this.panel.append("div").classed("fobi-inspector-header", true);
     const title = header.append("div").classed("fobi-inspector-title", true);
     this.closeButton = title.append("button").attr("type", "button").classed("fobi-inspector-close", true)
       .attr("aria-label", "Back to spectrum").text("← Spectrum");
-    title.append("strong").text("Pattern breakdown");
+    title.append("strong").text("Waveforms");
     this.levelBadge = title.append("span").classed("fobi-inspector-level", true);
 
     const controls = header.append("div").classed("fobi-inspector-controls", true);
@@ -86,7 +87,7 @@ export class CycleInspector {
     this.timeModeGroup = controls.append("div").classed("fobi-inspector-time-modes", true)
       .attr("role", "group").attr("aria-label", "Time series");
     this.signalButton = this.timeModeGroup.append("button").attr("type", "button")
-      .attr("data-focus-key", "time-mode-signal").text("Signal & fit");
+      .attr("data-focus-key", "time-mode-signal").text("Data vs fit");
     this.residualButton = this.timeModeGroup.append("button").attr("type", "button")
       .attr("data-focus-key", "time-mode-residual").text("Residual");
 
@@ -104,10 +105,10 @@ export class CycleInspector {
     const actions = footer.append("div").classed("fobi-inspector-actions", true);
     this.residualActionButton = actions.append("button").attr("type", "button")
       .classed("fobi-inspector-primary", true).attr("data-focus-key", "action-residual")
-      .text("Re-run spectrum on residual →");
+      .text("Residual → spectrum");
     this.isolateActionButton = actions.append("button").attr("type", "button")
       .classed("fobi-inspector-secondary-action", true).attr("data-focus-key", "action-isolated")
-      .text("Isolate selected waves →");
+      .text("Selected waves → spectrum");
     this.actionStatus = footer.append("div")
       .classed("fobi-inspector-action-status fobi-inspector-action-empty", true)
       .attr("role", "status").attr("aria-live", "polite");
@@ -149,6 +150,7 @@ export class CycleInspector {
     if (changed) {
       this.resetTimeState();
       this.methodOpen = false;
+      this.residualHelpOpen = false;
       this.close(false);
     } else if (optionChanged && wasOpen) {
       this.refresh();
@@ -161,6 +163,7 @@ export class CycleInspector {
     this.model.clear();
     this.resetTimeState();
     this.methodOpen = false;
+    this.residualHelpOpen = false;
     this.close(false);
   }
 
@@ -184,6 +187,7 @@ export class CycleInspector {
     if (!this.isOpen()) this.opener = document.activeElement as HTMLElement | null;
     this.resetTimeState();
     this.methodOpen = false;
+    this.residualHelpOpen = false;
     this.panel.node()?.parentElement?.classList.add("fobi-inspecting");
     this.panel.style("display", "flex");
     const bodyNode = this.body.node();
@@ -260,6 +264,8 @@ export class CycleInspector {
     if (this.model.view === "time" && this.model.timeMode === "residual") {
       renderResidualDetails(this.sideCol, {
         data, fit: resolved.fit,
+        helpOpen: this.residualHelpOpen,
+        onHelpToggle: (open) => { this.residualHelpOpen = open; },
         onSelectDeviation: (index) => this.selectDeviation(index),
       });
     }
@@ -271,19 +277,26 @@ export class CycleInspector {
     const split = inspectorLayoutIsSplit(this.model.inspectorOptions);
     this.panel.classed("fobi-inspector-split", split);
     this.updateMainHeight(split);
-    this.levelBadge.text(data.isolated ? "Isolated waves" : data.level ? `Residual ${data.level}` : "Original");
+    this.levelBadge.text(data.isolated ? "Isolated waves" : data.level ? `Residual ${data.level}` : "Original")
+      .attr("title", data.isolated
+        ? "Isolated waves: spectrum of only the selected fitted oscillations, without level or trend"
+        : data.level
+          ? `Residual level ${data.level}: spectrum after subtracting the selected fitted cycles; level and trend are retained`
+          : "Original spectrum and time-domain data");
     const canProfile = this.model.canShowProfile;
     const profileReason = this.model.profileUnavailableReason();
     this.viewProfileButton.property("disabled", !canProfile)
       .attr("aria-pressed", String(this.model.view === "profile"))
       .attr("title", canProfile ? "Cycle profile of the selected family" : profileReason);
     this.viewTimeButton.attr("aria-pressed", String(this.model.view === "time"))
-      .attr("title", "Time-domain signal, fit and residual");
+      .attr("title", "Time-domain data, fit and residual");
     this.profileHint.text(canProfile ? "" : profileReason);
     this.timeModeGroup.style("display", this.model.view === "time" ? "inline-flex" : "none")
       .attr("aria-hidden", String(this.model.view !== "time"));
-    this.signalButton.attr("aria-pressed", String(this.model.timeMode === "signal"));
-    this.residualButton.attr("aria-pressed", String(this.model.timeMode === "residual"));
+    this.signalButton.attr("aria-pressed", String(this.model.timeMode === "signal"))
+      .attr("title", "Original data with the fitted waves over time");
+    this.residualButton.attr("aria-pressed", String(this.model.timeMode === "residual"))
+      .attr("title", "Original data minus the fitted waves; level and trend are retained");
 
     const residualState = this.model.actionState("residual");
     const isolateState = this.model.actionState("isolated");
@@ -360,7 +373,7 @@ export class CycleInspector {
     const legendText = legend.append("span").classed("fobi-inspector-legend-text", true);
     if (highContrast) {
       legendText.text(residual ? "Solid: residual · Dashed: trend · Dotted: ±2 RMSE"
-        : "Foreground: prepared · Selected: fitted curve");
+        : "Foreground: data · Selected: fitted waves");
     } else {
       // Swatches sample the rendered series instead of naming theme-dependent hues.
       const swatch = (color: string, label: string) => {
@@ -368,8 +381,8 @@ export class CycleInspector {
         item.append("span").classed("fobi-legend-swatch", true).style("background", color);
         item.append("span").text(label);
       };
-      swatch("var(--fobi-muted, #64748b)", residual ? "Original" : "Prepared");
-      swatch(RESIDUAL_SERIES_COLOR, residual ? "Residual" : "Fitted");
+      swatch("var(--fobi-muted, #64748b)", residual ? "Original data" : "Data");
+      swatch(RESIDUAL_SERIES_COLOR, residual ? "Residual" : "Fit");
       if (residual) legendText.append("span").text(" · Dashed: trend · Shading: ±2 RMSE");
     }
     if (!residual && this.model.showBand && valid) {
@@ -401,7 +414,7 @@ export class CycleInspector {
       }
     };
     if (residual) {
-      toggle("Original signal", null, "show-original", this.model.showOriginal, (value) => this.model.setShowOriginal(value));
+      toggle("Original data", null, "show-original", this.model.showOriginal, (value) => this.model.setShowOriginal(value));
     } else {
       toggle("Show linear trend", "Trend", "show-trend", this.model.showTrend, (value) => this.model.setShowTrend(value));
       toggle("Show ±2 RMSE band", "±2 RMSE band", "show-band", this.model.showBand, (value) => this.model.setShowBand(value));

@@ -59,40 +59,60 @@
   ],
   "objects": {
     "processing": {
-      "displayName": "Signal Processing",
+      "displayName": "Calculations",
+      "description": "Signal preparation, detrending, and Welch spectrum window settings.",
       "properties": {
         "logTransform": {
           "displayName": "Compress large values (log1p)",
+          "description": "Apply ln(1 + max(0, x)) to compress large positive values and clip negatives to zero.",
           "type": {
             "bool": true
           }
         },
         "detrendWindow": {
           "displayName": "Detrend Rolling Window (samples)",
+          "description": "Number of samples in the centered rolling mean when Detrending is Rolling mean.",
           "type": {
             "numeric": true
           }
         },
-          "detrendMode": {
-            "displayName": "Detrending",
-            "type": {
-              "text": true
-            }
-          },
+        "detrendMode": {
+          "displayName": "Detrending",
+          "description": "Linear removes a least-squares trend; Rolling mean removes a local average; None keeps the overall trend.",
+          "type": {
+            "enumeration": [
+              {
+                "value": "linear",
+                "displayName": "Linear trend"
+              },
+              {
+                "value": "none",
+                "displayName": "None"
+              },
+              {
+                "value": "rolling",
+                "displayName": "Rolling mean"
+              }
+            ]
+          }
+        },
         "welchSegmentLengthAuto": {
           "displayName": "Automatic Welch Segment Length",
+          "description": "Choose a window targeting about ten complete Welch segments for the current data.",
           "type": {
             "bool": true
           }
         },
         "welchSegmentLength": {
           "displayName": "Welch Segment Length",
+          "description": "Manual FFT window length in samples (32–512). Other values round to the nearest power of two.",
           "type": {
             "numeric": true
           }
         },
         "welchOverlap": {
-          "displayName": "Welch Overlap (0-0.9)",
+          "displayName": "Welch Overlap (0–0.9)",
+          "description": "Fraction of overlap between adjacent Welch windows, from 0 to 0.9.",
           "type": {
             "numeric": true
           }
@@ -100,52 +120,61 @@
       }
     },
     "spectrum": {
-      "displayName": "Spectrum Display",
+      "displayName": "Display",
+      "description": "Display scaling, axes, navigation, and cycle search limits.",
       "properties": {
         "minPeriod": {
           "displayName": "Min Samples per Cycle",
+          "description": "Shortest candidate cycle in samples per cycle.",
           "type": {
             "numeric": true
           }
         },
         "maxPeriod": {
           "displayName": "Max Samples per Cycle",
+          "description": "Longest candidate cycle in samples per cycle.",
           "type": {
             "numeric": true
           }
         },
         "maxPower": {
           "displayName": "Max Vertical Axis (0 = Auto)",
+          "description": "Fixed vertical power axis maximum; 0 chooses the maximum automatically.",
           "type": {
             "numeric": true
           }
         },
         "logXAxis": {
           "displayName": "Logarithmic Period Scale",
+          "description": "Space periods logarithmically so equal period ratios have equal distance.",
           "type": {
             "bool": true
           }
         },
         "normalizePower": {
           "displayName": "Normalize Power (0–100%)",
+          "description": "Show each series relative to its highest peak.",
           "type": {
             "bool": true
           }
         },
         "colorHarmonics": {
           "displayName": "Color Harmonics Together",
+          "description": "Assign related harmonic peaks the same color.",
           "type": {
             "bool": true
           }
         },
         "calendarSuggestions": {
           "displayName": "Suggest fixed-day calendar fits",
+          "description": "Suggest fixed-day calendar periods for fits in the Waveforms workspace.",
           "type": {
             "bool": true
           }
         },
         "powerScale": {
           "displayName": "Power Scale",
+          "description": "Transform used for the power axis: square root, linear, or logarithmic (dB).",
           "type": {
             "enumeration": [
               {
@@ -165,12 +194,14 @@
         },
         "focusDominant": {
           "displayName": "Initially Zoom to Dominant Family",
+          "description": "Initially zoom the spectrum to the dominant harmonic family.",
           "type": {
             "bool": true
           }
         },
         "zoomSlider": {
           "displayName": "Show Zoom Slider",
+          "description": "Show the spectrum zoom range slider.",
           "type": {
             "bool": true
           }
@@ -179,21 +210,25 @@
     },
     "markers": {
       "displayName": "Peak Markers",
+      "description": "Peak marker visibility and placement.",
       "properties": {
         "show": {
           "displayName": "Show Peak Markers",
+          "description": "Draw markers above peak bars.",
           "type": {
             "bool": true
           }
         },
         "lift": {
           "displayName": "Lift Above Bars (px)",
+          "description": "Distance in pixels between a peak bar and its marker label.",
           "type": {
             "numeric": true
           }
         },
         "size": {
           "displayName": "Marker Size (px)",
+          "description": "Peak marker font size in pixels.",
           "type": {
             "numeric": true
           }
@@ -202,9 +237,11 @@
     },
     "time": {
       "displayName": "Time Model",
+      "description": "Choose how time or sample indexes are interpreted and displayed.",
       "properties": {
         "inputType": {
           "displayName": "Time or Index Type",
+          "description": "Override whether the bound field contains timestamps or a numeric sample index.",
           "type": {
             "enumeration": [
               {
@@ -224,6 +261,7 @@
         },
         "unit": {
           "displayName": "Display Unit",
+          "description": "Unit used to label and display time positions.",
           "type": {
             "enumeration": [
               {
@@ -267,24 +305,28 @@
         },
         "sampleInterval": {
           "displayName": "Interval per Index Step",
+          "description": "Positive interval represented by each sample index step.",
           "type": {
             "numeric": true
           }
         },
         "customLabel": {
           "displayName": "Custom Unit Label",
+          "description": "Label shown for Custom display and interval units.",
           "type": {
             "text": true
           }
         },
         "customSeconds": {
           "displayName": "Seconds per Custom Unit (0 = Unspecified)",
+          "description": "Seconds represented by one custom unit; 0 leaves the conversion unspecified.",
           "type": {
             "numeric": true
           }
         },
         "intervalUnit": {
           "displayName": "Index Interval Unit",
+          "description": "Unit for the interval per index step.",
           "type": {
             "enumeration": [
               {
@@ -324,6 +366,7 @@
         },
         "timestampMode": {
           "displayName": "Timestamp Interpretation",
+          "description": "Interpret timestamps as calendar dates or elapsed time.",
           "type": {
             "enumeration": [
               {
@@ -345,9 +388,11 @@
     },
     "preparation": {
       "displayName": "Data Preparation",
+      "description": "Validate repeated positions, missing samples, holidays, and expected timestamp intervals.",
       "properties": {
         "timeBasis": {
           "displayName": "Time Basis",
+          "description": "Calendar keeps every date. Business days counts Monday–Friday sessions and excludes listed holidays.",
           "type": {
             "enumeration": [
               {
@@ -363,6 +408,7 @@
         },
         "duplicates": {
           "displayName": "Repeated Positions",
+          "description": "How values at repeated time positions are combined before analysis.",
           "type": {
             "enumeration": [
               {
@@ -390,6 +436,7 @@
         },
         "gaps": {
           "displayName": "Missing Samples",
+          "description": "How missing positions in a regular time grid are handled.",
           "type": {
             "enumeration": [
               {
@@ -413,12 +460,14 @@
         },
         "holidays": {
           "displayName": "Excluded Holidays (YYYY-MM-DD, comma separated)",
+          "description": "Dates excluded when using Business days, formatted as YYYY-MM-DD and comma separated.",
           "type": {
             "text": true
           }
         },
         "expectedIntervalMode": {
           "displayName": "Timestamp Interval Mode",
+          "description": "Auto infers the interval from delivered timestamps. Manual uses the interval and unit below.",
           "type": {
             "enumeration": [
               {
@@ -434,18 +483,21 @@
         },
         "expectedInterval": {
           "displayName": "Manual Timestamp Interval",
+          "description": "Positive timestamp interval used when Timestamp Interval Mode is Manual.",
           "type": {
             "numeric": true
           }
         },
         "maxInterpolationGap": {
           "displayName": "Maximum Interpolation Gap (samples)",
+          "description": "Longest run of missing samples that may be filled by linear interpolation.",
           "type": {
             "numeric": true
           }
         },
         "expectedUnit": {
           "displayName": "Manual Timestamp Interval Unit",
+          "description": "Unit for the manual timestamp interval.",
           "type": {
             "enumeration": [
               {
