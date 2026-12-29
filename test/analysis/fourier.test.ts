@@ -1,5 +1,6 @@
 import { describe, test, expect } from "@jest/globals";
-import { computeUniformSpectrum, describePeak, ProcessingOptions } from "../../src/analysis/fourier";
+import { computeUniformSpectrum, describePeak } from "../../src/analysis/fourier";
+import type { ProcessingOptions } from "../../src/analysis/fourier";
 
 
 interface TimePoint { date: Date; value: number }
@@ -22,7 +23,7 @@ const DEFAULT_OPTIONS: ProcessingOptions = {
   maxPeriod: 180,
 };
 
-describe("fourier.ts - Signal Processing Core", () => {
+describe("fourier spectrum", () => {
   test("returns warning and empty bins when series has fewer than 8 days", () => {
     const shortSeries: TimePoint[] = [0, 1, 2, 3, 4].map((d) => ({
       date: makeDate(d),

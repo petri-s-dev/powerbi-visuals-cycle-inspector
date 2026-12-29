@@ -1,6 +1,7 @@
 import { describe, expect, test } from "@jest/globals";
 import {
   automaticWelchLength,
+  effectiveWelchLength,
   isWelchSegmentLength,
   welchSegmentChoices,
   welchSegmentCount,
@@ -34,6 +35,12 @@ describe("Welch settings choices", () => {
   test("uses the largest radix-2 window when manual choices do not fit", () => {
     expect(automaticWelchLength(20, 0.5)).toBe(16);
     expect(welchSegmentChoices(20, 0.5).every((choice) => !choice.available)).toBe(true);
+  });
+
+  test("uses the same effective radix-2 lengths as Welch", () => {
+    expect(effectiveWelchLength(270, 730)).toBe(256);
+    expect(effectiveWelchLength(364, 730)).toBe(256);
+    expect(effectiveWelchLength(256, 100)).toBe(64);
   });
 
   test("uses the same segment step as the spectrum implementation", () => {

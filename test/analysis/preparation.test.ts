@@ -2,7 +2,8 @@ import { describe, expect, test } from "@jest/globals";
 import { DEFAULT_POLICY, prepareTimeSeries, PreparationPolicy } from "../../src/analysis/preparation";
 import { PreparedSeries, TimeConfig } from "../../src/analysis/timeModel";
 import { computeUniformSpectrum } from "../../src/analysis/fourier";
-import { readFileSync } from "fs";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const DAY = 86400000;
 const config: TimeConfig = {
@@ -169,7 +170,7 @@ describe("preparation policies", () => {
   });
 
   test("prepares the sparse CRM example with an explicit interval", () => {
-    const rows = readFileSync("sample-crm.csv", "utf8").trim().split(/\r?\n/).slice(1);
+    const rows = readFileSync(resolve(__dirname, "../../sample-crm.csv"), "utf8").trim().split(/\r?\n/).slice(1);
     const observations = rows.map((row) => {
       const [date, value] = row.split(",");
       return { position: Date.parse(date), value: Number(value) };

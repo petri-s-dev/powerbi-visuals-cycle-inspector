@@ -41,6 +41,33 @@ describe("analytical validation", () => {
     expect(fit.components[1].frequency).toBeCloseTo(2 / 7, 5);
   });
 
+  it("refines off-bin frequencies on long timelines without missing the main lobe", () => {
+    const cases = [
+      { count: 30000, segment: 64, offset: 0.15, phase: 0.4 },
+      { count: 60000, segment: 128, offset: -0.15, phase: 0.4 },
+      { count: 100000, segment: 128, offset: 0.45, phase: 0.4 },
+    ];
+    for (const { count, segment, offset, phase } of cases) {
+      const detected = 18 / segment;
+      const trueFrequency = detected + offset / segment;
+      const values = Array.from({ length: count }, (_, i) =>
+        10 + 3 * Math.cos(2 * Math.PI * trueFrequency * i + phase));
+      const fit = refineFamily(values, 1, [peak(detected)], segment);
+      if (fit.ok === false) throw new Error(fit.message);
+      expect(Math.abs(fit.components[0].frequency - trueFrequency)).toBeLessThan(1e-4 / segment);
+      expect(fit.rmse).toBeLessThan(1e-4);
+    }
+  });
+
+  it("refines a family when only an overtone is selected", () => {
+    const values = Array.from({ length: 1024 }, (_, i) =>
+      10 + 2 * Math.cos(4 * Math.PI * i / 7 + 0.5));
+    const fit = refineFamily(values, 1, [peak(37 / 128, 2)], 128);
+    if (fit.ok === false) throw new Error(fit.message);
+    expect(fit.rmse).toBeLessThan(0.01);
+    expect(fit.components[0].frequency).toBeCloseTo(2 / 7, 5);
+  });
+
   it("keeps the detected fit when harmonic bounds do not overlap", () => {
     const values = Array.from({ length: 128 }, (_, i) => Math.cos(2 * Math.PI * i / 7));
     const fit = refineFamily(values, 1, [peak(18 / 128), peak(45 / 128, 2)], 128);
@@ -63,7 +90,7 @@ describe("analytical validation", () => {
   });
 
   it("removes an off-bin cycle from the residual spectrum when subtraction uses the refined fit", () => {
-    // Guards CycleInspector's residual re-analysis: unlocked fits pass refined component
+    // Guards the inspector's residual re-analysis: unlocked fits pass refined component
     // frequencies into fitCycles before recomputing the spectrum. Fitting at the raw detected
     // FFT bin leaves off-bin cycle energy in the residual, making re-run spectra look unchanged.
     const values = Array.from({ length: 512 }, (_, i) => 10 + 3 * Math.cos(2 * Math.PI * i / 7 + 0.4));

@@ -25,7 +25,7 @@ Inspector, residual and isolated-wave state are local and reset when input chang
 
 ## Validation limits
 
-Detrending can materially affect long-period estimates: rolling mean can suppress cycles longer than its window, and edge behavior differs from interior behavior. Limited Welch support must be reported, and overlapping segments are not independent observations. Shared-family refinement is an in-sample estimate: it can overfit noise, and its bounded search can miss a minimum on very long timelines. Synthetic validation should cover long-period attenuation, nearest-bin versus true-frequency fitting, excluded slots, support warnings and off-bin harmonic recovery.
+Detrending can materially affect long-period estimates: rolling mean can suppress cycles longer than its window, and edge behavior differs from interior behavior. Limited Welch support must be reported, and overlapping segments are not independent observations. Shared-family refinement is an in-sample estimate: it can overfit noise. Its resolution-aware search samples the main lobe even on long timelines, but search cost grows with series length relative to the Welch segment length. Synthetic validation should cover long-period attenuation, nearest-bin versus true-frequency fitting on short and long timelines, excluded slots, support warnings and off-bin harmonic recovery.
 
 ## What Fobi cannot guarantee
 

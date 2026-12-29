@@ -4,7 +4,7 @@ import type { TimeModel } from "../../src/analysis/timeModel";
 const calendar: TimeModel = { label: "days", interval: 1, secondsPerUnit: 86400,
   basis: "timestamp", clock: "calendar", count: 730, origin: "2024-01-01" };
 
-describe("inspector time controls", () => {
+describe("time grid", () => {
   it("clamps the viewport to the available span and minimum sample width", () => {
     expect(clampTimeRange(100, 30, 200, 1)).toEqual([100, 130]);
     expect(clampTimeRange(190, 30, 200, 1)).toEqual([170, 200]);
@@ -17,6 +17,7 @@ describe("inspector time controls", () => {
     expect(calendarCandidate(32, calendar)).toBe(30.4375);
     expect(calendarCandidate(8, calendar)).toBeNull();
     expect(calendarCandidate(7, { ...calendar, clock: "session" })).toBeNull();
+    expect(calendarCandidate(7, { ...calendar, clock: "index" })).toBeNull();
     expect(calendarCandidate(7, { ...calendar, interval: 7 })).toBeNull();
     expect(calendarCandidate(168, { ...calendar, label: "hours", secondsPerUnit: 3600, interval: 24 })).toBe(7);
   });
