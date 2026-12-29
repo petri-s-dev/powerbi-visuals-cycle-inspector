@@ -79,6 +79,12 @@
               "text": true
             }
           },
+        "welchSegmentLengthAuto": {
+          "displayName": "Automatic Welch Segment Length",
+          "type": {
+            "bool": true
+          }
+        },
         "welchSegmentLength": {
           "displayName": "Welch Segment Length",
           "type": {

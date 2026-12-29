@@ -21,6 +21,7 @@ import { PeakDrawer } from "./spectrum/peakDrawer";
 import type { PreparationPolicy } from "./analysis/preparation";
 import { TimeModelSettings } from "./ui/timeModelSettings";
 import { MathSettings } from "./ui/mathSettings";
+import { ChartSettings } from "./ui/chartSettings";
 import { analyzeVisualData } from "./analysis/visualAnalysis";
 import { FamilyNavigator } from "./spectrum/familyNavigator";
 import {
@@ -75,6 +76,7 @@ export class Visual implements IVisual {
   private peakDrawer: PeakDrawer;
   private timeModelSettings: TimeModelSettings;
   private mathSettings: MathSettings;
+  private chartSettings: ChartSettings;
   private familyNavigator: FamilyNavigator;
   private inspector: CycleInspector;
   private familyTable: FamilyTable;
@@ -187,17 +189,23 @@ export class Visual implements IVisual {
       if (this.destroyed) return;
       this.host.persistProperties({ merge: [{ objectName: object, selector: null, properties: { [property]: value } }] });
     }, () => {
-      if (!this.destroyed) this.mathSettings.close();
+      if (!this.destroyed) { this.mathSettings.close(); this.chartSettings.close(); }
     }, utilityGroup);
-    this.mathSettings = new MathSettings(root, (object, property, value) => {
+    this.mathSettings = new MathSettings(root, (object, properties) => {
       if (this.destroyed) return;
-      this.host.persistProperties({ merge: [{ objectName: object, selector: null, properties: { [property]: value } }] });
+      this.host.persistProperties({ merge: [{ objectName: object, selector: null, properties }] });
     }, () => {
-      if (!this.destroyed) this.timeModelSettings.close();
-    }, () => {
-      if (!this.destroyed) this.timeModelSettings.show();
+      if (!this.destroyed) { this.timeModelSettings.close(); this.chartSettings.close(); }
     }, () => {
       if (!this.destroyed) this.resetFormattingDefaults();
+    }, utilityGroup);
+    this.chartSettings = new ChartSettings(root, (object, properties) => {
+      if (this.destroyed) return;
+      this.host.persistProperties({ merge: [{ objectName: object, selector: null, properties }] });
+    }, () => {
+      if (!this.destroyed) { this.timeModelSettings.close(); this.mathSettings.close(); }
+    }, () => {
+      if (!this.destroyed) this.resetChartFormattingDefaults();
     }, utilityGroup);
 
     this.peakDrawer = new PeakDrawer(root, {
@@ -252,6 +260,7 @@ export class Visual implements IVisual {
       try {
         const initial = analyzeVisualData(undefined, this.formattingSettings);
         this.mathSettings.update({ timeModel: initial.timeModel }, this.formattingSettings);
+        this.chartSettings.update(this.formattingSettings);
         this.timeModelSettings.update(initial.timeModel);
         if (initial.kind === "blocked") message = initial.message;
       } catch {
@@ -390,6 +399,7 @@ export class Visual implements IVisual {
       this.sourceSelectionIds = selectionIds;
       phase = "time model panel";
       this.mathSettings.update({ timeModel: analysis.timeModel, spectrum: analysis.kind === "ready" ? analysis.spectrumDetails : undefined }, this.formattingSettings);
+      this.chartSettings.update(this.formattingSettings);
       this.timeModelSettings.update(analysis.timeModel);
       if (analysis.kind === "blocked") {
         this.showBlockedState(width, height, analysis.message);
@@ -456,6 +466,7 @@ export class Visual implements IVisual {
         this.chrome.style("display", "none");
         this.timeModelSettings.close();
         this.mathSettings.close();
+        this.chartSettings.close();
         this.statusBanner.style("display", "none");
         this.chartRenderer.showEmptyState(
           this.plotStage.node()?.clientWidth || width,
@@ -573,7 +584,7 @@ export class Visual implements IVisual {
         {
           objectName: "processing", selector: null, properties: {
             logTransform: true, detrendMode: "linear", detrendWindow: 14,
-            welchSegmentLength: 128, welchOverlap: 0.5,
+            welchSegmentLengthAuto: false, welchSegmentLength: 128, welchOverlap: 0.5,
           },
         },
         {
@@ -584,6 +595,17 @@ export class Visual implements IVisual {
           },
         },
       ],
+    });
+  }
+
+  private resetChartFormattingDefaults(): void {
+    this.host.persistProperties({
+      merge: [{
+        objectName: "spectrum", selector: null, properties: {
+          normalizePower: false, maxPower: 0, powerScale: "sqrt", focusDominant: true,
+          zoomSlider: true, logXAxis: false, colorHarmonics: true,
+        },
+      }],
     });
   }
 

@@ -104,6 +104,7 @@ export function analysisSettingsKeys(settings: VisualFormattingSettingsModel): A
     String(processing.detrendMode?.value?.value ?? ""),
     processing.detrendWindow.value,
     processing.welchSegmentLength.value,
+    processing.welchSegmentLengthAuto?.value === true,
     processing.welchOverlap.value,
     spectrum.minPeriod.value,
     spectrum.maxPeriod.value,

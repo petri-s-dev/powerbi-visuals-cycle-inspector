@@ -1,20 +1,40 @@
 import * as d3 from "d3";
 import type { VisualFormattingSettingsModel } from "../settings";
 import type { TimeModelView } from "./timeModelSettings";
-import { cycleRangeLabel, timeQuantity } from "../analysis/timeLabels";
+import { cycleRangeLabel, timeSpanLabel } from "../analysis/timeLabels";
 import { renderSpectrumTuningGuide } from "./spectrumTuningGuide";
 import { appendCloseIcon } from "./closeIcon";
-import { effectiveWelchLength } from "../analysis/fourier";
-
-type Change = (object: string, property: string, value: string | number | boolean) => void;
-type Reset = () => void;
+import {
+  automaticWelchLength,
+  isWelchSegmentLength,
+  normalizeWelchOverlap,
+  resolveWelchSegmentLength,
+  welchSegmentChoices,
+  welchSegmentCount,
+} from "../analysis/welchSettings";
+import type { SettingsChange, SettingsReset } from "./settingsChange";
 
 export interface MathView {
   timeModel: TimeModelView;
   spectrum?: { segmentLength: number; used: number; skipped: number };
 }
 
-/** Present shared calculation and display settings with optional technical details. */
+interface WelchOption {
+  value: string;
+  label: string;
+  disabled: boolean;
+  title: string;
+}
+
+function segmentLabel(count: number): string {
+  return `${count} segment${count === 1 ? "" : "s"}`;
+}
+
+function percentLabel(value: number): string {
+  return `${Number((value * 100).toFixed(1))}%`;
+}
+
+/** Present signal processing, spectrum calculation, and cycle-fitting settings. */
 export class MathSettings {
   private button: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
   private panel: d3.Selection<HTMLDivElement, unknown, null, undefined>;
@@ -24,19 +44,18 @@ export class MathSettings {
   private settings: VisualFormattingSettingsModel | null = null;
 
   constructor(root: d3.Selection<HTMLDivElement, unknown, null, undefined>,
-    private change: Change, private onOpen: () => void, private editTimeModel: () => void,
-    private resetSettings: Reset,
+    private change: SettingsChange, private onOpen: () => void, private resetSettings: SettingsReset,
     buttonHost: d3.Selection<HTMLDivElement, unknown, null, undefined> = root) {
     this.button = buttonHost.append("button").classed("fobi-math-button", true)
       .attr("type", "button").attr("aria-expanded", "false")
-      .attr("title", "Change how the spectrum is calculated and displayed").text("Settings")
+      .attr("title", "Change signal processing and spectrum calculation").text("Analysis")
       .on("click", () => {
         this.open = !this.open;
         if (this.open) this.onOpen();
         this.render(this.open);
       });
     this.panel = root.append("div").classed("fobi-panel fobi-math-settings", true)
-      .attr("role", "region").attr("aria-label", "Settings").style("display", "none")
+      .attr("role", "region").attr("aria-label", "Analysis").style("display", "none")
       .on("keydown", (event: KeyboardEvent) => {
         if (event.key === "Escape") { event.stopPropagation(); this.close(); this.button.node()?.focus(); }
       });
@@ -63,22 +82,23 @@ export class MathSettings {
     });
     this.panel.selectAll("*").remove();
     const header = this.panel.append("div").classed("fobi-panel-header", true);
-    const title = header.append("strong").attr("tabindex", "-1").text("Settings");
+    const title = header.append("strong").attr("tabindex", "-1").text("Analysis");
     const headerActions = header.append("div").classed("fobi-panel-header-actions", true);
     headerActions.append("button").attr("type", "button").classed("fobi-settings-reset", true)
       .text("Reset to defaults")
       .attr("title", "Restore all formatting settings to their defaults")
       .on("click", () => this.resetSettings());
     const closeButton = headerActions.append("button").attr("type", "button").classed("fobi-panel-close", true)
-      .attr("aria-label", "Close settings").attr("title", "Close settings");
+      .attr("aria-label", "Close analysis").attr("title", "Close analysis");
     appendCloseIcon(closeButton.node()!);
     closeButton.on("click", () => { this.close(); this.button.node()?.focus(); });
     const { timeModel, spectrum } = this.view;
     const proc = this.settings.processingCard;
     const display = this.settings.spectrumCard;
+    const content = this.panel.append("div").classed("fobi-math-content", true);
     type Section = d3.Selection<HTMLElement, unknown, null, undefined>;
     const section = (name: string, subtitle: string): Section => {
-      const item = this.panel.append("section").classed("fobi-panel-section", true);
+      const item = content.append("section").classed("fobi-panel-section", true);
       item.append("h3").text(name);
       item.append("p").classed("fobi-math-subtitle", true).text(subtitle);
       return item as Section;
@@ -97,7 +117,7 @@ export class MathSettings {
       const row = control.append("label").classed("fobi-math-toggle", true);
       row.append("input").attr("type", "checkbox").attr("data-key", object + "." + property)
         .property("checked", value).on("change", (event: Event) =>
-          this.change(object, property, (event.target as HTMLInputElement).checked));
+          this.change(object, { [property]: (event.target as HTMLInputElement).checked }));
       row.append("span").text(label);
       if (help) details(control, help);
     };
@@ -116,15 +136,11 @@ export class MathSettings {
         .property("value", String(value)).on("change", (event: Event) => {
           const input = event.target as HTMLInputElement;
           const next = Number(input.value);
-          if (input.value !== "" && input.checkValidity() && Number.isFinite(next)) this.change(object, property, next);
+          if (input.value !== "" && input.checkValidity() && Number.isFinite(next)) this.change(object, { [property]: next });
           else input.value = String(value);
         });
       if (help) details(labelWrap, help);
     };
-    this.panel.append("button").attr("type", "button").classed("fobi-settings-time-model-link", true)
-      .attr("data-key", "edit-time-model")
-      .text("Need to change time basis, repeats, or gaps? Open Time model →")
-      .on("click", () => this.editTimeModel());
 
     const signal = section("Signal processing", "These settings change the values used to calculate the spectrum.");
     toggle(signal, "Compress large values (log1p)", "processing", "logTransform", proc.logTransform.value, {
@@ -139,7 +155,7 @@ export class MathSettings {
       .enter().append("option").attr("value", (d) => d[0]).text((d) => d[1]);
     const currentMode = String(proc.detrendMode.value?.value ?? "linear");
     mode.property("value", currentMode).on("change", (event: Event) =>
-      this.change("processing", "detrendMode", (event.target as HTMLSelectElement).value));
+      this.change("processing", { detrendMode: (event.target as HTMLSelectElement).value }));
     details(detrendLabel, {
       id: "detrend",
       label: "Help with detrending",
@@ -148,27 +164,121 @@ export class MathSettings {
     if (currentMode === "rolling")
       number(signal, "Rolling window (samples)", "processing", "detrendWindow", proc.detrendWindow.value, 3, 730, "1");
 
-    const welch = section("Spectrum calculation", "Welch Segment Length balances long-cycle resolution and noise averaging.");
+    const welch = section("Spectrum calculation", "Choose a Welch window and the cycle range to search.");
     renderSpectrumTuningGuide(welch.node()!, this.expanded);
-    number(welch, "Welch Segment Length", "processing", "welchSegmentLength", proc.welchSegmentLength.value, 32, 512, "1", {
+    const welchKey = "processing.welchSegmentLength";
+    const { row: welchRow, labelWrap: welchLabel } = fieldRow(welch, "Welch segment length", welchKey);
+    const time = timeModel.time;
+    const sampleCount = time?.count ?? 0;
+    const requested = proc.welchSegmentLength.value;
+    const automatic = proc.welchSegmentLengthAuto?.value === true;
+    const overlap = normalizeWelchOverlap(proc.welchOverlap.value);
+    const requestedIsValid = isWelchSegmentLength(requested);
+    const choices = welchSegmentChoices(sampleCount, overlap);
+    const currentChoice = choices.find((choice) => choice.length === requested);
+    const hasAvailableManualSelection = requestedIsValid && currentChoice?.available === true;
+    const currentEffective = spectrum?.segmentLength
+      ?? (time ? resolveWelchSegmentLength(requested, sampleCount, automatic, overlap) : null);
+    const welchOptions: WelchOption[] = [];
+    if (time && sampleCount >= 8) {
+      const autoLength = automaticWelchLength(sampleCount, overlap);
+      welchOptions.push({
+        value: "auto",
+        label: `Auto (recommended) · ${autoLength} samples · ${timeSpanLabel(autoLength, time)} · ${segmentLabel(welchSegmentCount(sampleCount, autoLength, overlap))}`,
+        disabled: false,
+        title: "Choose a window targeting about ten complete segments for the current data and overlap.",
+      });
+    } else {
+      welchOptions.push({ value: "auto", label: "Auto", disabled: true, title: "Valid time data is required." });
+    }
+    for (const choice of choices) {
+      const label = choice.available
+        ? `${choice.length} samples${time ? ` · ${timeSpanLabel(choice.length, time)}` : ""} · ${segmentLabel(choice.segments)}`
+        : `${choice.length} samples · requires ${choice.length} samples`;
+      welchOptions.push({
+        value: String(choice.length), label, disabled: !choice.available,
+        title: choice.available
+          ? `Complete segments before excluded slots: ${choice.segments}.`
+          : `Requires at least ${choice.length} samples; the current dataset has ${sampleCount}.`,
+      });
+    }
+    if (!automatic && !hasAvailableManualSelection) {
+      const saved = Number.isFinite(requested) ? `${requested} samples` : "invalid value";
+      const using = currentEffective !== null ? ` · using ${currentEffective} samples` : "";
+      welchOptions.splice(1, 0, {
+        value: "legacy", label: `Saved value: ${saved}${using}`, disabled: true,
+        title: "The saved value is not available for the current data. Choose Auto or an available power of two.",
+      });
+    }
+    const selectedValue = automatic ? "auto" : hasAvailableManualSelection ? String(requested) : "legacy";
+    const welchSelect = welchRow.append("select").attr("id", welchKey).attr("data-key", welchKey)
+      .attr("aria-label", "Welch segment length");
+    welchSelect.selectAll("option").data(welchOptions).enter().append("option")
+      .attr("value", (d) => d.value).attr("disabled", (d) => d.disabled ? "disabled" : null)
+      .attr("title", (d) => d.title).text((d) => d.label);
+    welchSelect.property("value", selectedValue);
+    const syncWelchTitle = () => {
+      const selected = welchSelect.node()?.selectedOptions[0];
+      welchSelect.attr("title", selected?.textContent ?? "Welch segment length");
+    };
+    syncWelchTitle();
+    welchSelect.on("change", (event: Event) => {
+      const value = (event.target as HTMLSelectElement).value;
+      if (value === "auto") {
+        syncWelchTitle();
+        this.change("processing", { welchSegmentLengthAuto: true });
+        return;
+      }
+      const length = Number(value);
+      if (isWelchSegmentLength(length)) {
+        syncWelchTitle();
+        this.change("processing", { welchSegmentLength: length, welchSegmentLengthAuto: false });
+      } else {
+        welchSelect.property("value", selectedValue);
+        syncWelchTitle();
+      }
+    });
+    details(welchLabel, {
       id: "welch",
       label: "Help with Welch power",
-      content: "Welch averages overlapping, mean-removed Hann-windowed FFT segments; incomplete segments are skipped. One-sided PSD[k] = c × Δt × |FFT[k]|² / Σw², where c = 2 for interior bins and 1 at DC and Nyquist. Overlapping segments are not independent; FFT lengths are rounded to powers of two and limited by available data.",
+      content: "Welch averages overlapping, mean-removed Hann-windowed FFT segments. Auto targets about ten complete segments and uses the largest available radix-2 window when fewer than 32 samples are available. Manual choices are powers of two from 32 to 512 and unavailable choices are disabled. Each choice shows its real-world span and complete segment count; excluded slots can reduce the usable count.",
     });
-    const requested = proc.welchSegmentLength.value;
-    const effective = spectrum?.segmentLength ?? (timeModel.time ? effectiveWelchLength(requested, timeModel.time.count) : null);
-    if (effective !== null)
-      welch.append("p").classed("fobi-math-hint", true).text(
-        `Requested ${requested} samples · effective ${effective} samples. FFT windows use powers of two, limited by available data.`);
-    else welch.append("p").classed("fobi-math-hint", true)
-      .text("FFT windows use powers of two and are limited by available data.");
-    number(welch, "Window overlap (fraction)", "processing", "welchOverlap", proc.welchOverlap.value, 0, 0.9, "any");
-    if (spectrum && timeModel.time) {
-      const span = spectrum.segmentLength * timeModel.time.interval;
+    if (time && sampleCount >= 8 && currentEffective !== null) {
+      const currentSpectrum = spectrum?.segmentLength === currentEffective ? spectrum : undefined;
+      const complete = welchSegmentCount(sampleCount, currentEffective, overlap);
+      const used = currentSpectrum?.used ?? complete;
+      const skipped = currentSpectrum?.skipped ?? 0;
       welch.append("p").classed("fobi-math-badge", true).text(
-        `Effective window · ${timeQuantity(span, timeModel.time.label)} · ${spectrum.used} usable segments · ${spectrum.skipped} skipped`);
-      welch.append("p").text(`Cycles longer than ${timeQuantity(span / 2, timeModel.time.label)} have fewer than two repeats per window and limited resolution.`);
+        `Effective window · ${timeSpanLabel(currentEffective, time)} · ${used} ${currentSpectrum ? "usable" : "complete"} segment${used === 1 ? "" : "s"}${skipped ? ` · ${skipped} skipped` : ""}`,
+      );
+      welch.append("p").text(`Cycles longer than ${timeSpanLabel(currentEffective / 2, time)} have fewer than two repeats per window and limited resolution.`);
     } else welch.append("p").text("Effective window information appears when valid data is available.");
+
+    const overlapKey = "processing.welchOverlap";
+    const { row: overlapRow, labelWrap: overlapLabel } = fieldRow(welch, "Window overlap", overlapKey);
+    const overlapSelect = overlapRow.append("select").attr("id", overlapKey).attr("data-key", overlapKey)
+      .attr("aria-label", "Window overlap");
+    const overlapOptions: Array<{ value: string; label: string }> = [
+      { value: "0", label: "0% (none)" },
+      { value: "0.25", label: "25%" },
+      { value: "0.5", label: "50% (standard)" },
+      { value: "0.75", label: "75%" },
+      { value: "0.9", label: "90% (maximum)" },
+    ];
+    if (!overlapOptions.some((option) => Number(option.value) === overlap))
+      overlapOptions.push({ value: String(overlap), label: `Custom · ${percentLabel(overlap)}` });
+    overlapSelect.selectAll("option").data(overlapOptions).enter().append("option")
+      .attr("value", (d) => d.value).text((d) => d.label);
+    overlapSelect.property("value", String(overlap)).on("change", (event: Event) => {
+      const next = Number((event.target as HTMLSelectElement).value);
+      if (Number.isFinite(next)) this.change("processing", { welchOverlap: next });
+    });
+    details(overlapLabel, {
+      id: "overlap",
+      label: "Help with window overlap",
+      content: "Choose 0%, 25%, 50%, 75%, or 90%. Fifty percent is standard for Hann windows. More overlap creates more segments but does not create independent information.",
+    });
+
     welch.append("p").text("Set the shortest and longest cycles to search, in samples per cycle.");
     number(welch, "Minimum samples per cycle", "spectrum", "minPeriod", display.minPeriod.value, 1, 30, "1", {
       id: "peaks",
@@ -176,38 +286,14 @@ export class MathSettings {
       content: "Frequency is k / (N × Δt), and period is 1 / frequency. Local maxima above 1.5 times median displayed-bin power are candidates. Period ratios within 6% of integers 2–6 group overtones. Boundary and poorly resolved candidates are marked uncertain; family power sums PSD × frequency spacing around its peaks.",
     });
     number(welch, "Maximum samples per cycle", "spectrum", "maxPeriod", display.maxPeriod.value, 2, 730, "1");
-    if (timeModel.time)
-      welch.append("p").classed("fobi-math-badge", true)
-        .text(cycleRangeLabel(display.minPeriod.value, display.maxPeriod.value, timeModel.time));
+    if (time) welch.append("p").classed("fobi-math-badge", true)
+      .text(cycleRangeLabel(display.minPeriod.value, display.maxPeriod.value, time));
     welch.append("p").text("The search range limits candidate periods shown. Resolution still depends on window length and noise.");
-    const calendar = section("Calendar fitting", "Fit selected families at fixed-day periods when you choose a lock.");
-    toggle(calendar, "Suggest fixed-day calendar fits", "spectrum", "calendarSuggestions", display.calendarSuggestions.value);
-    calendar.append("p").text("Suggestions apply to calendar dates. Weekly and fortnightly periods are fixed days. Months, quarters and years use approximate fixed lengths. Locks remain explicit and leave the spectrum unchanged.");
 
-    const chart = section("Chart display & scaling", "These options change how the chart is shown.");
-    toggle(chart, "Normalize power", "spectrum", "normalizePower", display.normalizePower.value);
-    chart.append("p").classed("fobi-math-hint", true).text("Show each series relative to its highest peak.");
-    const scaleKey = "spectrum.powerScale";
-    const { row: scaleRow, labelWrap: scaleLabel } = fieldRow(chart, "Power scale", scaleKey);
-    const select = scaleRow.append("select").attr("id", scaleKey).attr("data-key", scaleKey);
-    select.selectAll("option").data([["sqrt", "Square root"], ["linear", "Linear"], ["log", "Logarithmic (dB)"]])
-      .enter().append("option").attr("value", (d) => d[0]).text((d) => d[1]);
-    select.property("value", String(display.powerScale.value.value)).on("change", (event: Event) =>
-      this.change("spectrum", "powerScale", (event.target as HTMLSelectElement).value));
-    details(scaleLabel, {
-      id: "chart",
-      label: "Help with display scaling",
-      content: "Relative power is 100 × PSD / maximum PSD for each series. Square-root and logarithmic scales change chart geometry. dB is 10 log10(P / reference), with a −60 dB floor. Comparison series are analyzed independently and normally use their own axis. Start with square root to see weaker peaks; check axis labels before comparing series.",
-    });
-    toggle(chart, "Logarithmic period axis", "spectrum", "logXAxis", display.logXAxis.value);
-    chart.append("p").classed("fobi-math-hint", true).text("Show equal period ratios at equal distances.");
-    toggle(chart, "Initially zoom to dominant family", "spectrum", "focusDominant", display.focusDominant.value);
-    chart.append("p").classed("fobi-math-hint", true).text("Start with the strongest detected family.");
-    toggle(chart, "Show zoom slider", "spectrum", "zoomSlider", display.zoomSlider.value);
-    chart.append("p").classed("fobi-math-hint", true).text("Display an interactive range slider beneath the horizontal axis.");
-    toggle(chart, "Color harmonics together", "spectrum", "colorHarmonics", display.colorHarmonics.value);
-    chart.append("p").classed("fobi-math-hint", true).text("Give related peaks the same color.");
-    number(chart, "Maximum power axis (0 = auto)", "spectrum", "maxPower", display.maxPower.value, 0, Number.MAX_SAFE_INTEGER, "any");
+    const calendar = section("Cycle fitting", "Optional fixed-day suggestions for fits in the Cycle inspector.");
+    toggle(calendar, "Suggest fixed-day calendar fits", "spectrum", "calendarSuggestions", display.calendarSuggestions.value);
+    calendar.append("p").text("This affects fit suggestions only; it does not change the time model or spectrum. Weekly and fortnightly periods are fixed days. Months, quarters and years use approximate fixed lengths. Locks remain explicit and leave the spectrum unchanged.");
+
     if (key) Array.from(this.panel.node()?.querySelectorAll<HTMLElement>("[data-key]") ?? [])
       .find((element) => element.dataset.key === key)?.focus();
     else if (focus) title.node()?.focus();

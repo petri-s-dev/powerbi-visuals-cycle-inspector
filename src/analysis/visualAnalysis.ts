@@ -68,6 +68,7 @@ export function analyzeVisualData(
       ? String(proc.detrendMode.value.value) : "linear") as ProcessingOptions["detrendMode"],
     detrendWindow: proc.detrendWindow.value,
     welchSegmentLength: proc.welchSegmentLength.value,
+    welchSegmentLengthAuto: proc.welchSegmentLengthAuto?.value === true,
     welchOverlap: proc.welchOverlap.value,
     minPeriod: spec.minPeriod.value * time.interval,
     maxPeriod: spec.maxPeriod.value * time.interval,

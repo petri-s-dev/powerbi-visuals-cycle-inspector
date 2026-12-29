@@ -41,12 +41,12 @@ Use **Time model** to review preparation diagnostics and settings; analysis note
 
 - Power BI owns field binding. Missing or invalid input shows a neutral placeholder with the issue; it does not open Time model automatically. The chart header remains hidden until a spectrum is ready.
 - Valid input is analyzed immediately. Time model is a dismissible settings panel.
-- Changes to field bindings, time positions, missing-value coverage, time settings or preparation policies reanalyze automatically. Signal processing and display settings can be adjusted in Settings at any time.
+- Changes to field bindings, time positions, missing-value coverage, time settings or preparation policies reanalyze automatically. Signal processing can be adjusted in Analysis, and chart display settings in Chart display, at any time.
 - The panel and format pane share properties. The host does not reliably expose the exact aggregation or original rows.
 
 ## Calculation settings
 
-The Settings button opens the calculation pipeline with shared processing and display properties. It groups signal processing, spectrum calculation and chart display. Time model remains responsible for time and preparation policies. Technical explanations are available through expandable help. The rolling-window control appears only for rolling detrending. One link leads to Time model for time and preparation rules. Cycle-fit and residual explanations are in the inspector's Fit details.
+The Analysis button opens the calculation pipeline with shared processing and spectrum properties. It groups signal processing, spectrum calculation and cycle fitting. Chart display is a separate panel for scaling, axes, navigation and appearance. Time model remains responsible for time and preparation policies. Technical explanations are available through expandable help. The rolling-window control appears only for rolling detrending. Welch segment length offers Auto or discrete power-of-two choices with data-aware spans and segment counts; overlap uses percentage presets. Cycle-fit and residual explanations are in the inspector's Fit details.
 
 The pipeline reports the effective FFT length and used and skipped segments when valid data is available. The effective-window caption uses the effective FFT length, time interval, usable segment count and skipped count. The two-repeat guideline describes limited resolution for longer periods. Overlapping segments are not independent. The format pane remains available for the same properties.
 

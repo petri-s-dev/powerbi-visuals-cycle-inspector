@@ -13,7 +13,7 @@ function settings(): VisualFormattingSettingsModel {
     preparationCard: { timeBasis: item("calendar"), duplicates: item("reject"), gaps: item("reject"),
       holidays: value(""), expectedIntervalMode: item("auto"), expectedInterval: value(1), expectedUnit: item("days"), maxInterpolationGap: value(3) },
     processingCard: { logTransform: value(false), detrendMode: item("linear"), detrendWindow: value(14),
-      welchSegmentLength: value(64), welchOverlap: value(0.5) },
+      welchSegmentLength: value(64), welchSegmentLengthAuto: value(false), welchOverlap: value(0.5) },
     spectrumCard: { minPeriod: value(2), maxPeriod: value(40) },
   } as unknown as VisualFormattingSettingsModel;
 }
@@ -54,6 +54,17 @@ describe("analysis cache", () => {
     cache.resolve(input, model, nonDataUpdate, analyze, createSelectionIds);
     cache.resolve(copyView(input), model, nonDataUpdate, analyze, createSelectionIds);
     expect(analyze).toHaveBeenCalledTimes(1);
+    expect(createSelectionIds).toHaveBeenCalledTimes(1);
+  });
+
+  test("recomputes processing when Auto Welch mode changes", () => {
+    const { cache, analyze, createSelectionIds } = harness();
+    const model = settings();
+    const input = view();
+    cache.resolve(input, model, nonDataUpdate, analyze, createSelectionIds);
+    model.processingCard.welchSegmentLengthAuto.value = true;
+    cache.resolve(input, model, nonDataUpdate, analyze, createSelectionIds);
+    expect(analyze).toHaveBeenCalledTimes(2);
     expect(createSelectionIds).toHaveBeenCalledTimes(1);
   });
 

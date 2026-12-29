@@ -59,10 +59,14 @@
 }
 
 .fobi-utility-group {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .fobi-residual-host:empty {
@@ -383,7 +387,8 @@
 }
 
 .fobi-time-model-button,
-.fobi-math-button {
+.fobi-math-button,
+.fobi-chart-button {
   font-size: 11px;
   padding: 2px 7px;
   border: 1px solid var(--fobi-border, #cbd5e1);
@@ -1260,7 +1265,8 @@
   .fobi-diagnostic-card { margin: 4px 0; }
 }
 .fobi-overtone-row { cursor: default; }
-.fobi-math-settings {
+.fobi-math-settings,
+.fobi-chart-settings {
   inset: 0;
   width: 100%;
   height: 100%;
@@ -1273,10 +1279,17 @@
   :focus-visible { outline: 2px solid var(--fobi-accent, #2563eb); outline-offset: 1px; }
   button, input, select { font: inherit; }
   button { cursor: pointer; }
-  .fobi-math-subtitle { color: #475569; }
+  .fobi-math-content {
+    width: 100%;
+    max-width: 680px;
+  }
+  .fobi-math-subtitle { color: var(--fobi-muted, #475569); }
+  .fobi-panel-header { flex-wrap: wrap; gap: 4px; }
   .fobi-panel-header-actions {
     display: inline-flex;
     align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .fobi-settings-reset {
@@ -1286,17 +1299,7 @@
     color: var(--fobi-accent, #2563eb);
     &:hover { background: color-mix(in srgb, var(--fobi-accent, #2563eb) 9%, var(--fobi-surface, #fff)); }
   }
-  .fobi-settings-time-model-link {
-    margin: 0 0 8px;
-    padding: 5px 8px;
-    border: 0;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--fobi-accent, #2563eb) 8%, var(--fobi-surface, #fff));
-    color: var(--fobi-accent, #2563eb);
-    text-align: left;
-    &:hover { background: color-mix(in srgb, var(--fobi-accent, #2563eb) 14%, var(--fobi-surface, #fff)); }
-  }
-  .fobi-math-hint { color: #475569; font-size: 11px; margin: 0 0 8px 20px; }
+  .fobi-math-hint { color: var(--fobi-muted, #475569); font-size: 11px; margin: 0 0 8px 20px; }
   .fobi-math-badge {
     display: inline-block;
     padding: 5px 8px;
@@ -1305,14 +1308,19 @@
     background: color-mix(in srgb, var(--fobi-accent, #2563eb) 18%, var(--fobi-surface, #fff));
     color: var(--fobi-text, #334155);
     font-variant-numeric: tabular-nums;
+    max-width: 100%;
+    box-sizing: border-box;
+    white-space: normal;
+    line-height: 1.4;
   }
   .fobi-math-field {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(140px, 220px);
     align-items: center;
     gap: 12px;
-    margin: 8px 0;
-    padding-bottom: 4px;
+    margin: 0;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--fobi-grid, #e2e8f0);
     .fobi-math-field-label {
       display: flex;
       align-items: center;
@@ -1413,14 +1421,16 @@
 }
 
 .fobi-time-model-panel select option,
-.fobi-math-settings .fobi-math-field select option {
+.fobi-math-settings .fobi-math-field select option,
+.fobi-chart-settings .fobi-math-field select option {
   font-family: "Segoe UI", sans-serif;
   font-size: 12px;
   color: var(--fobi-text, #334155);
   background: var(--fobi-surface, #fff);
 }
 .fobi-time-model-panel select option:checked,
-.fobi-math-settings .fobi-math-field select option:checked {
+.fobi-math-settings .fobi-math-field select option:checked,
+.fobi-chart-settings .fobi-math-field select option:checked {
   color: var(--fobi-text, #334155);
   background: color-mix(in srgb, var(--fobi-accent, #2563eb) 12%, var(--fobi-surface, #fff));
 }
@@ -1854,6 +1864,7 @@
 
   .fobi-time-model-button,
   .fobi-math-button,
+  .fobi-chart-button,
   .fobi-btn {
     background-color: transparent;
     color: var(--fobi-text);

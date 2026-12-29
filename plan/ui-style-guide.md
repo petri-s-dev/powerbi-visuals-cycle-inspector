@@ -555,7 +555,7 @@ and Service (track each item in `plan/roadmap.md`, unchecked until verified):
 3. **Resize matrix:** narrow/tall, narrow/short, minimum report size, medium and wide
    across main plot (with/without comparison, with/without residual banner, with/
    without zoom slider), Families table open/expanded, Range popover, Analysis notes,
-   Time model (manually opened and blocked states), Settings (all groups/help open), and
+   Time model (manually opened and blocked states), Analysis and Chart display (all groups/help open), and
    Cycle Inspector (Family and Component set scopes, all three tabs, Component Set
    editor expanded, Largest deviations visible). Confirm no overlapping table
    headers, no mid-word button slicing, no page-level horizontal scrollbar, and

@@ -1,8 +1,20 @@
+import {
+  effectiveWelchLength,
+  highestPowerOfTwo,
+  nearestPowerOfTwo,
+  normalizeWelchOverlap,
+  automaticWelchLength,
+} from "./welchSettings";
+
+export { effectiveWelchLength } from "./welchSettings";
+
 export interface ProcessingOptions {
   logTransform: boolean;
   detrendMode?: "none" | "linear" | "rolling";
   detrendWindow: number;
   welchSegmentLength: number;
+  /** When true, choose the window from the available data instead of the saved number. */
+  welchSegmentLengthAuto?: boolean;
   welchOverlap: number;
   minPeriod: number;
   maxPeriod: number;
@@ -76,8 +88,12 @@ export function computeUniformSpectrum(
 
   // 4. Determine effective power-of-2 segment length for FFT
   const maxPow2 = highestPowerOfTwo(signal.length);
-  let segLen = effectiveWelchLength(options.welchSegmentLength, signal.length);
-  if (nearestPowerOfTwo(options.welchSegmentLength) > maxPow2) {
+  const automatic = options.welchSegmentLengthAuto === true;
+  const requestedLength = automatic
+    ? automaticWelchLength(signal.length, options.welchOverlap)
+    : options.welchSegmentLength;
+  let segLen = effectiveWelchLength(requestedLength, signal.length);
+  if (!automatic && nearestPowerOfTwo(requestedLength) > maxPow2) {
     warnings.push(
       `Series length (${signal.length} samples) shorter than segment length; adjusted FFT window to ${segLen} samples.`,
     );
@@ -92,7 +108,7 @@ export function computeUniformSpectrum(
   }
 
   // 5. Welch's Method (overlapping Hann-windowed segments)
-  const overlap = Math.min(0.9, Math.max(0, options.welchOverlap));
+  const overlap = normalizeWelchOverlap(options.welchOverlap);
   const step = Math.max(1, Math.floor(segLen * (1 - overlap)));
   const hann = createHannWindow(segLen);
   const hannEnergy = hann.reduce((acc, w) => acc + w * w, 0);
@@ -176,11 +192,6 @@ export function computeUniformSpectrum(
     usedSegments: segmentCount,
     skippedSegments,
   };
-}
-
-/** Match the radix-2 FFT length and available-data limit used by Welch. */
-export function effectiveWelchLength(requested: number, sampleCount: number): number {
-  return Math.min(nearestPowerOfTwo(requested), highestPowerOfTwo(Math.max(1, sampleCount)));
 }
 
 /** Remove the least-squares line on finite grid positions, preserving excluded slots. */
@@ -366,19 +377,6 @@ function detectPeaksAndHarmonics(bins: SpectrumBin[]): void {
       }
     }
   }
-}
-
-function highestPowerOfTwo(n: number): number {
-  let p = 1;
-  while (p << 1 <= n) p <<= 1;
-  return p;
-}
-
-function nearestPowerOfTwo(n: number): number {
-  if (n <= 8) return 8;
-  const low = highestPowerOfTwo(n);
-  const high = low << 1;
-  return n - low < high - n ? low : high;
 }
 
 /** Human-readable classification for a detected peak. */

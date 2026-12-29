@@ -134,6 +134,12 @@ class ProcessingCardSettings extends FormattingSettingsCard {
     },
   });
 
+  welchSegmentLengthAuto = new formattingSettings.ToggleSwitch({
+    name: "welchSegmentLengthAuto",
+    displayName: "Automatic Welch Segment Length",
+    value: false,
+  });
+
   welchSegmentLength = new formattingSettings.NumUpDown({
     name: "welchSegmentLength",
     displayName: "Welch Segment Length",
@@ -170,6 +176,7 @@ class ProcessingCardSettings extends FormattingSettingsCard {
     this.logTransform,
     this.detrendMode,
     this.detrendWindow,
+    this.welchSegmentLengthAuto,
     this.welchSegmentLength,
     this.welchOverlap,
   ];
