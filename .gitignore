@@ -4,6 +4,9 @@ node_modules/
 dist/
 webpack.statistics.*.html
 
+# Plan
+plan/
+
 # Packaged Power BI visual archives
 *.pbiviz
 
