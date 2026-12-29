@@ -10,6 +10,6 @@ Controls affect the primary series. The optional residual/original comparison re
 
 ## Scaling and classification
 
-Family power sums PSD times frequency spacing in non-overlapping neighborhoods extending up to two bins from detected peaks. Grouping and boundary candidates are estimates. A question mark identifies a poorly resolved or boundary candidate. Unassigned background remains visible.
+Peaks are descriptive local maxima above 1.5 times median power among displayed bins. Search limits change the median, neighbors and boundary flags, and hide faster components from candidates without removing them from the signal. Families are grouped greedily from longest period first using integer orders 2–6 within a 6% period tolerance, so grouping and boundary candidates are estimates and can misgroup or split components. Family power sums PSD times frequency spacing in non-overlapping neighborhoods extending up to two bins from detected peaks; it is an apparent PSD attribution, not fitted variance or a significance test. A question mark identifies a poorly resolved or boundary candidate. Nyquist candidates can appear but cannot be fitted because phase is unidentifiable. Unassigned background remains visible.
 
 Square root is the default Y scale. Linear and logarithmic scales are also available. Logarithmic mode displays power in dB relative to the visible reference maximum, with a floor of −60 dB. Zero maps to the floor. Focusing can rescale Y, and the primary series has its own reference outside residual comparison.

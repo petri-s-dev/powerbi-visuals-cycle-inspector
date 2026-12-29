@@ -220,11 +220,16 @@ export function transformSamples(samples: number[], logTransform: boolean): numb
 
 /**
  * Subtracts a centered rolling average to remove slow trends / DC drift.
+ * Uses exactly the configured window length: odd windows are symmetric around
+ * each sample, while even windows center between the current and previous
+ * sample with the extra sample on the left. Non-finite observations are ignored
+ * in the average and remain NaN in the result.
  */
-function detrendMovingAverage(data: number[], windowSize: number): number[] {
+export function detrendMovingAverage(data: number[], windowSize: number): number[] {
   const n = data.length;
   const w = Math.max(3, Math.min(Math.floor(windowSize), n));
-  const half = Math.floor(w / 2);
+  const left = Math.floor(w / 2);
+  const right = w - 1 - left;
 
   // Prefix sum for O(n) rolling average
   const prefix = new Float64Array(n + 1);
@@ -237,8 +242,8 @@ function detrendMovingAverage(data: number[], windowSize: number): number[] {
 
   const detrended = new Array<number>(n);
   for (let i = 0; i < n; i++) {
-    const start = Math.max(0, i - half);
-    const end = Math.min(n - 1, i + half);
+    const start = Math.max(0, i - left);
+    const end = Math.min(n - 1, i + right);
     const count = counts[end + 1] - counts[start];
     const mean = count ? (prefix[end + 1] - prefix[start]) / count : 0;
     detrended[i] = data[i] - mean;

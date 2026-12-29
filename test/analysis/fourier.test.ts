@@ -1,5 +1,5 @@
 import { describe, test, expect } from "@jest/globals";
-import { computeUniformSpectrum, describePeak } from "../../src/analysis/fourier";
+import { computeUniformSpectrum, describePeak, detrendMovingAverage } from "../../src/analysis/fourier";
 import type { ProcessingOptions } from "../../src/analysis/fourier";
 
 
@@ -162,6 +162,27 @@ describe("fourier spectrum", () => {
     expect(clipped.warnings.join(" ")).toMatch(/constant after transformation/i);
     expect(clipped.warnings.join(" ")).toMatch(/disable.*signed signals/i);
     expect(computeUniformSpectrum(samples, { ...options, logTransform: false }, 1).bins.length).toBeGreaterThan(0);
+  });
+
+  test("uses exactly the configured rolling window for even and odd sizes", () => {
+    const ramp = Array.from({ length: 40 }, (_, i) => i);
+    const even = detrendMovingAverage(ramp, 14);
+    const odd = detrendMovingAverage(ramp, 15);
+
+    // Even windows center between the current and previous sample: left 7, right 6.
+    for (let i = 7; i <= 40 - 1 - 6; i++) expect(even[i]).toBeCloseTo(0.5, 12);
+    // Odd windows remain symmetric around each sample.
+    for (let i = 7; i <= 40 - 1 - 7; i++) expect(odd[i]).toBeCloseTo(0, 12);
+    // At the left edge, the even 14-sample window covers indices 0..6.
+    expect(even[0]).toBeCloseTo(-3, 12);
+  });
+
+  test("rolling detrend ignores excluded slots while preserving them", () => {
+    const result = detrendMovingAverage([0, 1, NaN, 3, 4, 5], 4);
+    expect(Number.isNaN(result[2])).toBe(true);
+    // At index 3 the 4-sample window covers indices 1..4, ignoring the NaN.
+    expect(result[3]).toBeCloseTo(3 - 8 / 3, 12);
+    expect(result[0]).toBeCloseTo(-0.5, 12);
   });
 
   test("accepts varying mixed-sign signals and rejects constant inputs", () => {

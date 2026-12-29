@@ -160,7 +160,7 @@ export class MathSettings {
     toggle(signal, "Compress large values (log1p)", "processing", "logTransform", proc.logTransform.value, {
       id: "log",
       label: "Help with log1p",
-      content: "y = ln(1 + max(0, x)). This compresses large positive values and clips negatives to zero. Turn it off for signed signals.",
+      content: "y = ln(1 + max(0, x)). This compresses large positive values and clips negatives to zero; spectra, fits and RMSE use the transformed values. Turn it off for signed signals. Profile levels can be shown back on the expm1 scale, which is not an arithmetic mean.",
     });
     const detrendKey = "processing.detrendMode";
     const { row: detrend, labelWrap: detrendLabel } = fieldRow(signal, "Detrending", detrendKey);
@@ -178,7 +178,7 @@ export class MathSettings {
     details(detrendLabel, {
       id: "detrend",
       label: "Help with detrending",
-      content: "Linear detrending subtracts a least-squares line; try it for a steady rise or fall. None retains the overall trend until each Welch segment is mean-removed. Rolling mean subtracts a centered local average and can weaken longer cycles.",
+      content: "Linear detrending subtracts a least-squares line; try it for a steady rise or fall. None retains the overall trend until each Welch segment is mean-removed. Rolling mean subtracts a centered local average, can weaken longer cycles, and treats edges differently from the interior.",
     });
     if (currentMode === "rolling")
       number(signal, "Rolling window (samples)", "processing", "detrendWindow", proc.detrendWindow.value, 3, 730, "1");
@@ -254,7 +254,7 @@ export class MathSettings {
     details(welchLabel, {
       id: "welch",
       label: "Help with Welch power",
-      content: "Welch averages overlapping, mean-removed Hann-windowed FFT segments. Auto targets about ten complete segments and uses the largest available radix-2 window when fewer than 32 samples are available. Manual choices are powers of two from 32 to 512 and unavailable choices are disabled. Each choice shows its real-world span and complete segment count; excluded slots can reduce the usable count.",
+      content: "Welch averages overlapping, mean-removed Hann-windowed FFT segments. Auto targets about ten complete segments and uses the largest available radix-2 window when fewer than 32 samples are available. Manual choices are powers of two from 32 to 512 and unavailable choices are disabled. Each choice shows its real-world span and complete segment count; excluded slots can reduce the usable count. Overlapping segments are not independent, and fewer than three usable segments can be noisy.",
     });
     if (time && sampleCount >= 8 && currentEffective !== null) {
       const currentSpectrum = spectrum?.segmentLength === currentEffective ? spectrum : undefined;
@@ -300,7 +300,7 @@ export class MathSettings {
     number(welch, "Minimum samples per cycle", "spectrum", "minPeriod", display.minPeriod.value, 1, 30, "1", {
       id: "peaks",
       label: "Help with peaks and families",
-      content: "Frequency is k / (N × Δt), and period is 1 / frequency. Local maxima above 1.5 times median displayed-bin power are candidates. Period ratios within 6% of integers 2–6 group overtones. Boundary and poorly resolved candidates are marked uncertain; family power sums PSD × frequency spacing around its peaks.",
+      content: "Frequency is k / (N × Δt), and period is 1 / frequency. Peaks are heuristic local maxima above 1.5 times median displayed-bin power; changing the range changes the median and boundary flags. Period ratios within 6% of integers 2–6 group overtones, longest period first. Boundary and poorly resolved candidates are marked uncertain; Nyquist candidates cannot be fitted because phase is unidentifiable. Family power sums PSD × frequency spacing around its peaks, not fitted variance. This is not a significance test.",
     });
     number(welch, "Maximum samples per cycle", "spectrum", "maxPeriod", display.maxPeriod.value, 2, 730, "1");
     if (time) welch.append("p").classed("fobi-math-badge", true)

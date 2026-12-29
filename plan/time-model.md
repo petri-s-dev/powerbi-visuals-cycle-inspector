@@ -16,14 +16,14 @@ The Values measure supplies the bars and Families table. Missing positions follo
 - **Samples** displays one index step per sample. A custom unit can have a seconds conversion. With no conversion, use the same custom unit for the index interval and display.
 - Period limits and the detrending window are measured in samples. This keeps the analysis range stable when changing display units.
 
-For signed signals, turn off **Stabilize Variance (log1p)**. The existing transform clips negative values to zero. A warning appears when it does so.
+For signed signals, turn off **Stabilize Variance (log1p)**. The existing transform clips negative values to zero and changes the fitted scale; amplitudes, phase, R² and RMSE apply to the transformed values. A warning appears when clipping occurs.
 
 ## Data preparation
 
 Open **Data Preparation** in the formatting pane. Defaults preserve calendar or elapsed time and stop on repeated positions or missing samples.
 
 - **Repeated Positions** can aggregate delivered rows by Sum, Mean, Minimum or Maximum. Power BI may already have aggregated source rows.
-- **Missing Samples** can fill with zero, interpolate linearly, or exclude incomplete Welch segments. Interpolation is limited by the maximum gap in samples and never extrapolates edge gaps. Exclusion uses the same missing-slot mask for both series.
+- **Missing Samples** can fill with zero, interpolate linearly, or exclude incomplete Welch segments. Filled values enter spectra, fits and RMSE as prepared observations; excluded slots remain non-finite, are omitted from fits, and can reduce usable Welch support. Interpolation is limited by the maximum gap in samples and never extrapolates edge gaps. Exclusion uses the same missing-slot mask for both series.
 - **Business days** compresses weekends and explicitly listed YYYY-MM-DD holidays into consecutive sessions. It requires calendar timestamps and a Days or Samples display unit. Observations on excluded dates block analysis. Periods are expressed in sessions, with no fixed conversion to elapsed time. Unlisted holidays remain expected sessions.
 - **Timestamp Interval Mode** selects automatic inference or a manual override. **Manual Timestamp Interval** must be greater than zero and uses **Manual Timestamp Interval Unit** to detect missing positions that evenly spaced observations alone cannot reveal.
 
@@ -50,7 +50,7 @@ The Calculations button opens the calculation pipeline with shared processing an
 
 The pipeline reports the effective FFT length and used and skipped segments when valid data is available. The effective-window caption uses the effective FFT length, time interval, usable segment count and skipped count. The two-repeat guideline describes limited resolution for longer periods. Overlapping segments are not independent. The format pane remains a complete, host-discoverable mirror of every saved property; the in-visual panels add workflow grouping, validation and help over those same values. Object and property names stay fixed to preserve saved report settings; display names, descriptions, ordering, validators and conditional visibility may change safely.
 
-Detrending defaults to a least-squares linear trend. None leaves the signal unchanged before Welch segment mean removal. Rolling mean can suppress cycles longer than its window. Limited Welch support is reported in the canvas notes.
+Detrending defaults to a least-squares linear trend. None leaves the signal unchanged before Welch segment mean removal. Rolling mean can suppress cycles longer than its window; even windows center between adjacent samples. Limited Welch support is reported in the canvas notes.
 
 ## Practical guidance and contextual copy
 

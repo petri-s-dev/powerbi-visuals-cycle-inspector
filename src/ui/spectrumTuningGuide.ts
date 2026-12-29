@@ -10,8 +10,8 @@ export function renderSpectrumTuningGuide(parent: HTMLElement, expanded: Set<str
     ["Window length", "Longer windows improve frequency resolution but leave fewer segments. Start with at least two repeats of the longest cycle. Noise may require more.", "improve frequency resolution but leave fewer segments"],
     ["Usable segments", "More usable segments help average noise. Overlapping segments share data, so their count overstates independent information. Check the effective window and usable count.", "help average noise"],
     ["Overlap", "Start at 50% for the Hann window. More overlap creates more segments with diminishing additional information.", "Start at 50%"],
-    ["Set the search range", "Choose the shortest and longest cycles of interest. Two samples per cycle is the Nyquist boundary, where phase is limited. Raising the minimum hides faster candidates without removing their contribution to the signal.", "without removing their contribution to the signal"],
-    ["Compare settings", "Try a nearby window length and check whether prominent peaks remain recognizable. Peaks can shift between FFT bins as the window changes.", "check whether prominent peaks remain recognizable"],
+    ["Set the search range", "Choose the shortest and longest cycles of interest. Two samples per cycle is the Nyquist boundary, where sine/cosine phase is unidentifiable and the fit rejects the boundary. Raising the minimum hides faster candidates without removing their contribution to the signal.", "without removing their contribution to the signal"],
+    ["Compare settings", "Try a nearby window length and check whether prominent peaks remain recognizable. Peaks can shift between FFT bins as the window changes, and heuristic detection and family grouping can change with the window and range.", "check whether prominent peaks remain recognizable"],
   ]) {
     const item = steps.append("li");
     item.append("strong").text(title);
