@@ -1,51 +1,33 @@
-import * as d3 from "d3";
+import type * as d3 from "d3";
 import { TIME_UNITS } from "../analysis/timeModel";
-import type { TimeConfig, TimeModel, TimeInputType } from "../analysis/timeModel";
-import type { PreparationPolicy, SeriesDiagnostics } from "../analysis/preparation";
+import type { TimeModelView } from "../analysis/timeModelView";
 import { renderTimeModelHealth } from "./timeModelSummary";
-import { appendCloseIcon } from "./closeIcon";
 import { timeQuantity } from "../analysis/timeLabels";
 import { FobiSelect } from "./fobiSelect";
-
-export interface TimeModelView {
-  error?: string;
-  inputType: TimeInputType;
-  basis?: TimeModel["basis"];
-  config: TimeConfig;
-  policy: PreparationPolicy;
-  clockMode: string;
-  time?: TimeModel;
-  diagnostics?: SeriesDiagnostics[];
-  warnings?: string[];
-}
+import { SettingsPanel } from "./settingsPanel";
 
 type Change = (object: string, property: string, value: string | number) => void;
 
 /** Time model controls edit the same properties used by the Power BI format pane. */
-export class TimeModelSettings {
-  private button: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
-  private panel: d3.Selection<HTMLDivElement, unknown, null, undefined>;
-  private open = false;
+export class TimeModelSettings extends SettingsPanel<TimeModelView> {
   private advancedOpen = false;
   private helpOpen = new Set<string>();
-  private state: TimeModelView | null = null;
-  private change: Change;
-  private container: HTMLElement;
-  private selects: FobiSelect[] = [];
+  private readonly change: Change;
 
   constructor(root: d3.Selection<HTMLDivElement, unknown, null, undefined>,
-    change: Change, private onOpen: () => void = () => {},
+    change: Change, onOpen: () => void = () => {},
     buttonHost: d3.Selection<HTMLDivElement, unknown, null, undefined> = root) {
+    super({
+      root,
+      buttonHost,
+      buttonClass: "fobi-time-model-button",
+      panelClass: "fobi-panel fobi-time-model-panel",
+      label: "Time model",
+      buttonText: "Time model",
+      closeLabel: "Close time model",
+      onOpen,
+    });
     this.change = change;
-    this.container = root.node()!;
-    this.button = buttonHost.append("button").classed("fobi-time-model-button", true)
-      .attr("type", "button").attr("aria-expanded", "false").text("Time model")
-      .on("click", () => { this.open = !this.open; if (this.open) this.onOpen(); this.render(true); });
-    this.panel = root.append("div").classed("fobi-panel fobi-time-model-panel", true)
-      .attr("role", "region").attr("aria-label", "Time model").style("display", "none")
-      .on("keydown", (event: KeyboardEvent) => {
-        if (event.key === "Escape") { event.stopPropagation(); this.open = false; this.render(); this.button.node()?.focus(); }
-      });
   }
 
   update(state: TimeModelView): void {
@@ -58,11 +40,6 @@ export class TimeModelSettings {
     this.render();
   }
 
-  close(): void {
-    this.open = false;
-    this.render();
-  }
-
   /** Open the shared time model panel from another settings view. */
   show(): void {
     this.open = true;
@@ -70,30 +47,8 @@ export class TimeModelSettings {
     this.render(true);
   }
 
-  public dispose(): void {
-    this.disposeSelects();
-  }
-
-  private disposeSelects(): void {
-    this.selects.forEach((select) => select.dispose());
-    this.selects = [];
-  }
-
-  private render(focus = false): void {
-    this.button.attr("aria-expanded", String(this.open));
-    this.panel.style("display", this.open ? "block" : "none");
-    const active = document.activeElement as HTMLElement | null;
-    const key = active && this.panel.node()?.contains(active) ? active.dataset.key : undefined;
-    this.disposeSelects();
-    if (!this.open || !this.state) return;
-    const s = this.state;
-    this.panel.selectAll("*").remove();
-    const header = this.panel.append("div").classed("fobi-panel-header", true);
-    header.append("strong").attr("tabindex", "-1").text("Time model");
-    const closeButton = header.append("button").attr("type", "button").attr("aria-label", "Close time model")
-      .attr("title", "Close time model").classed("fobi-panel-close", true);
-    appendCloseIcon(closeButton.node()!);
-    closeButton.on("click", () => { this.open = false; this.render(); this.button.node()?.focus(); });
+  protected renderBody(state: TimeModelView): void {
+    const s = state;
     const settings = this.panel.append("section").classed("fobi-panel-section", true);
     settings.append("h3").text("Time and data rules");
     const controls = settings.append("div").classed("fobi-time-model-controls", true);
@@ -193,10 +148,5 @@ export class TimeModelSettings {
       }
     }
     renderTimeModelHealth(this.panel.node()!, s);
-    if (key) {
-      const match = Array.from(this.panel.node()?.querySelectorAll<HTMLElement>("[data-key]") ?? [])
-        .find((el) => el.dataset.key === key);
-      match?.focus();
-    } else if (focus) header.select<HTMLElement>("strong").node()?.focus();
   }
 }

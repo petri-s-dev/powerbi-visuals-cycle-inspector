@@ -1,0 +1,43 @@
+// Compact chrome rules and empty/placeholder states.
+.fobi-compact {
+  .fobi-status-summary { display: none; }
+}
+
+.fobi-empty-message {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  right: 12px;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  padding: 8px;
+  background: var(--fobi-surface, #fff);
+  color: var(--fobi-text, #334155);
+  border: 1px solid var(--fobi-border, #cbd5e1);
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  z-index: 3;
+}
+
+.fobi-empty-message.fobi-placeholder {
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-height: none;
+  padding: 16px;
+  background: color-mix(in srgb, var(--fobi-text, #334155) 8%, var(--fobi-surface, #fff));
+  color: var(--fobi-text, #334155);
+  border: 0;
+  border-radius: 0;
+  text-align: center;
+}
+
+.fobi-high-contrast .fobi-empty-message.fobi-placeholder {
+  background: var(--fobi-surface);
+  color: var(--fobi-text);
+  border: 1px solid var(--fobi-text);
+}
+

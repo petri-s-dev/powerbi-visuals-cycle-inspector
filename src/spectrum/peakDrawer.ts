@@ -2,9 +2,19 @@ import * as d3 from "d3";
 import { SpectrumBin } from "../analysis/fourier";
 import { TimeModel } from "../analysis/timeModel";
 import type { PreparationPolicy, SeriesDiagnostics } from "../analysis/preparation";
-import { RemovedCycle, removedCycleLabel } from "../analysis/residualHistory";
+import type { RemovedCycle } from "../analysis/residualHistory";
+import { buildSpectrumCsv } from "./spectrumCsv";
+import type { SpectrumCsvResidual } from "./spectrumCsv";
 import type { DragMode, ZoomDomain } from "../ui/zoomHistory";
 import { removeD3Listeners } from "../ui/domLifecycle";
+import {
+  DragModeToggle,
+  RangePopoverHandle,
+  appendZoomButton,
+  appendZoomStepButtons,
+  createDragModeToggle,
+  createRangePopover,
+} from "../ui/zoomToolbar";
 
 export interface SpectrumZoomState {
   canGoBack: boolean;
@@ -40,13 +50,8 @@ export class PeakDrawer {
   private zoomOutBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
   private zoomInBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
   private fullSpectrumBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
-  private modeZoomBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
-  private modePanBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
-  private rangeBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
-  private rangePopover: d3.Selection<HTMLDivElement, unknown, null, undefined>;
-  private startInput: d3.Selection<HTMLInputElement, unknown, null, undefined>;
-  private spanInput: d3.Selection<HTMLInputElement, unknown, null, undefined>;
-  private popoverUnit: d3.Selection<HTMLSpanElement, unknown, null, undefined>;
+  private dragModeToggle: DragModeToggle;
+  private rangeDialog: RangePopoverHandle;
   private tableToggleBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
   private combinedBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
   private overtonesBtn: d3.Selection<HTMLButtonElement, unknown, null, undefined>;
@@ -63,14 +68,13 @@ export class PeakDrawer {
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
   private copyLabelTimer: ReturnType<typeof setTimeout> | undefined;
   private isOpen = false;
-  private popoverOpen = false;
   private isExportMenuOpen = false;
   private zoomState: SpectrumZoomState | null = null;
   private currentBins: SpectrumBin[] = [];
   private time: TimeModel | null = null;
   private diagnostics: SeriesDiagnostics[] = [];
   private policy: PreparationPolicy | null = null;
-  private residualInfo: { label: string; frequencies: number[]; basis: string; cycles: RemovedCycle[]; mode: "residual" | "isolated" } | null = null;
+  private residualInfo: SpectrumCsvResidual | null = null;
   private callbacks: ToolbarCallbacks;
   private disposed = false;
 
@@ -87,59 +91,55 @@ export class PeakDrawer {
     const group = toolbar.append("div").classed("fobi-zoom-group", true)
       .attr("role", "group").attr("aria-label", "Spectrum zoom and pan");
 
-    this.resetZoomBtn = group
-      .append("button")
-      .classed("fobi-btn", true)
-      .attr("type", "button").property("disabled", true)
-      .attr("aria-label", "Back to previous zoom view")
-      .attr("title", "Back to previous view (Backspace / Alt+←)")
-      .text("↶")
-      .on("click", () => callbacks.onBack());
+    const zoomButtons = appendZoomStepButtons(group, {
+      backAriaLabel: "Back to previous zoom view",
+      disabled: true,
+      onBack: callbacks.onBack,
+      onZoomStep: callbacks.onZoomStep,
+    });
+    this.resetZoomBtn = zoomButtons.back;
+    this.zoomOutBtn = zoomButtons.zoomOut;
+    this.zoomInBtn = zoomButtons.zoomIn;
 
-    this.zoomOutBtn = group
-      .append("button")
-      .classed("fobi-btn", true)
-      .attr("type", "button").property("disabled", true)
-      .attr("aria-label", "Zoom out")
-      .attr("title", "Zoom out (−)")
-      .text("−")
-      .on("click", () => callbacks.onZoomStep(1.5));
+    this.fullSpectrumBtn = appendZoomButton(group, {
+      text: "Full",
+      title: "Show full spectrum range (Home / 0)",
+      disabled: true,
+    }).on("click", () => callbacks.onFull());
 
-    this.zoomInBtn = group
-      .append("button")
-      .classed("fobi-btn", true)
-      .attr("type", "button").property("disabled", true)
-      .attr("aria-label", "Zoom in")
-      .attr("title", "Zoom in (+)")
-      .text("+")
-      .on("click", () => callbacks.onZoomStep(1 / 1.5));
+    this.dragModeToggle = createDragModeToggle(group, {
+      zoomAriaLabel: "Zoom drag mode",
+      zoomTitle: "Left-drag to box-zoom (Shift+drag pans)",
+      panAriaLabel: "Pan drag mode",
+      panTitle: "Left-drag to pan",
+      onSelect: (mode) => callbacks.onDragMode(mode),
+      isDisposed: () => this.disposed,
+    });
 
-    this.fullSpectrumBtn = group.append("button").attr("type", "button").classed("fobi-btn", true)
-      .property("disabled", true).text("Full")
-      .attr("title", "Show full spectrum range (Home / 0)")
-      .on("click", () => callbacks.onFull());
-
-    const modeGroup = group.append("div").classed("fobi-zoom-mode", true)
-      .attr("role", "group").attr("aria-label", "Drag mode");
-    this.modeZoomBtn = modeGroup.append("button").attr("type", "button").classed("fobi-btn", true)
-      .attr("aria-label", "Zoom drag mode").attr("aria-pressed", "true")
-      .attr("title", "Left-drag to box-zoom (Shift+drag pans)")
-      .on("click", () => { this.setDragMode("zoom"); callbacks.onDragMode("zoom"); });
-    const zoomIcon = this.modeZoomBtn.append("svg").attr("viewBox", "0 0 24 24").attr("aria-hidden", "true");
-    zoomIcon.append("circle").attr("cx", 10).attr("cy", 10).attr("r", 6);
-    zoomIcon.append("path").attr("d", "m14.5 14.5 5.5 5.5");
-    this.modePanBtn = modeGroup.append("button").attr("type", "button").classed("fobi-btn", true)
-      .attr("aria-label", "Pan drag mode").attr("aria-pressed", "false").attr("title", "Left-drag to pan")
-      .on("click", () => { this.setDragMode("pan"); callbacks.onDragMode("pan"); });
-    this.modePanBtn.append("svg").attr("viewBox", "0 0 24 24").attr("aria-hidden", "true")
-      .append("path").attr("d", "M8 11V5a1.5 1.5 0 0 1 3 0v5-2a1.5 1.5 0 0 1 3 0v2-1a1.5 1.5 0 0 1 3 0v2-1a1.5 1.5 0 0 1 3 0v4c0 3-2 5-5 5h-3c-1.6 0-2.8-.7-3.8-2L5.5 15a1.5 1.5 0 0 1 2.2-2L9 14");
-
-    this.rangeBtn = toolbar.append("button").attr("type", "button")
-      .classed("fobi-range-btn", true).property("disabled", true)
-      .attr("aria-expanded", "false")
-      .attr("title", "Edit exact period range")
-      .text("Range")
-      .on("click", () => this.togglePopover());
+    this.rangeDialog = createRangePopover({
+      toolbar,
+      host: root,
+      buttonClassName: "fobi-range-btn",
+      buttonTitle: "Edit exact period range",
+      buttonText: "Range",
+      dialogLabel: "Edit period range",
+      startLabel: "Start ",
+      startInputType: "number",
+      startInputStep: "any",
+      spanLabel: "Span ",
+      spanInputMin: "0.0001",
+      unitText: "",
+      initialDisabled: true,
+      isDisposed: () => this.disposed,
+      onOpen: () => this.syncPopoverInputs(),
+      onApply: (dialog) => {
+        const start = Number(dialog.startInput.property("value"));
+        const span = Number(dialog.spanInput.property("value"));
+        if (Number.isFinite(start) && Number.isFinite(span) && span > 0) {
+          callbacks.onApplyRange([start, start + span]);
+        }
+      },
+    });
 
     const actions = toolbar.append("div").classed("fobi-toolbar-actions", true);
     this.overtonesBtn = actions
@@ -234,31 +234,6 @@ export class PeakDrawer {
     this.originalBtn = residualActions.append("button").classed("fobi-btn fobi-btn-accent", true).attr("type", "button")
       .text("Restore Original").style("display", "none").on("click", callbacks.onOriginal);
 
-    this.rangePopover = root.append("div").classed("fobi-range-popover", true)
-      .attr("role", "dialog").attr("aria-label", "Edit period range").style("display", "none")
-      .on("keydown", (event: KeyboardEvent) => {
-        if (this.disposed) return;
-        if (event.key === "Escape") { event.stopPropagation(); this.closePopover(true); }
-      });
-    const row1 = this.rangePopover.append("label").text("Start ");
-    this.startInput = row1.append("input").attr("type", "number").attr("step", "any");
-    const row2 = this.rangePopover.append("label").text("Span ");
-    this.spanInput = row2.append("input").attr("type", "number").attr("step", "any").attr("min", "0.0001");
-    this.popoverUnit = this.rangePopover.append("span").classed("fobi-range-unit", true);
-    const apply = () => {
-      const start = Number(this.startInput.property("value"));
-      const span = Number(this.spanInput.property("value"));
-      if (Number.isFinite(start) && Number.isFinite(span) && span > 0) {
-        callbacks.onApplyRange([start, start + span]);
-      }
-      this.closePopover(true);
-    };
-    this.rangePopover.append("button").attr("type", "button").classed("fobi-btn", true).text("Apply").on("click", apply);
-    this.rangePopover.append("button").attr("type", "button").classed("fobi-btn", true).text("Close")
-      .on("click", () => this.closePopover(true));
-    this.startInput.on("keydown", (event: KeyboardEvent) => { if (event.key === "Enter") apply(); });
-    this.spanInput.on("keydown", (event: KeyboardEvent) => { if (event.key === "Enter") apply(); });
-
     this.toast = toastHost.append("div").classed("fobi-toast", true)
       .attr("role", "status").attr("aria-live", "polite").style("display", "none");
   }
@@ -276,15 +251,14 @@ export class PeakDrawer {
       this.copyLabelTimer = undefined;
     }
     removeD3Listeners(this.toolbar);
-    removeD3Listeners(this.rangePopover);
+    removeD3Listeners(this.rangeDialog.popover);
     removeD3Listeners(this.residualBanner);
     removeD3Listeners(this.toast);
   }
 
   public setDragMode(mode: DragMode): void {
     if (this.disposed) return;
-    this.modeZoomBtn.attr("aria-pressed", String(mode === "zoom")).classed("active", mode === "zoom");
-    this.modePanBtn.attr("aria-pressed", String(mode === "pan")).classed("active", mode === "pan");
+    this.dragModeToggle.setMode(mode);
   }
 
   public setZoomState(state: SpectrumZoomState): void {
@@ -294,43 +268,29 @@ export class PeakDrawer {
     this.zoomOutBtn.property("disabled", !state.canZoomOut);
     this.zoomInBtn.property("disabled", !state.canZoomIn);
     this.fullSpectrumBtn.property("disabled", !state.canReset);
-    this.rangeBtn.property("disabled", false).text(state.rangeLabel);
-    if (this.popoverOpen) this.syncPopoverInputs();
+    this.rangeDialog.setDisabled(false);
+    this.rangeDialog.setText(state.rangeLabel);
+    if (this.rangeDialog.isOpen) this.syncPopoverInputs();
   }
 
   private syncPopoverInputs(): void {
     if (this.disposed || !this.zoomState) return;
     const fmt = (value: number) => String(Number(value.toPrecision(4)));
-    this.startInput.property("value", fmt(this.zoomState.domain[0]));
-    this.spanInput.property("value", fmt(this.zoomState.domain[1] - this.zoomState.domain[0]));
-    this.popoverUnit.text(this.zoomState.unit);
-  }
-
-  private togglePopover(): void {
-    if (this.disposed) return;
-    this.popoverOpen = !this.popoverOpen;
-    this.rangeBtn.attr("aria-expanded", String(this.popoverOpen));
-    this.rangePopover.style("display", this.popoverOpen ? "flex" : "none");
-    if (this.popoverOpen) {
-      this.syncPopoverInputs();
-      this.startInput.node()?.focus();
-    }
+    this.rangeDialog.startInput.property("value", fmt(this.zoomState.domain[0]));
+    this.rangeDialog.spanInput.property("value", fmt(this.zoomState.domain[1] - this.zoomState.domain[0]));
+    this.rangeDialog.unit?.text(this.zoomState.unit);
   }
 
   public closePopover(restoreFocus = false): void {
-    if (this.disposed || !this.popoverOpen) return;
-    this.popoverOpen = false;
-    this.rangeBtn.attr("aria-expanded", "false");
-    this.rangePopover.style("display", "none");
-    if (restoreFocus) this.rangeBtn.node()?.focus();
+    this.rangeDialog.close(restoreFocus);
   }
 
   public containsRangePopover(target: EventTarget | null): boolean {
-    return target instanceof Node && Boolean(this.rangePopover.node()?.contains(target));
+    return this.rangeDialog.containsPopover(target);
   }
 
   public containsRangeButton(target: EventTarget | null): boolean {
-    return target instanceof Node && Boolean(this.rangeBtn.node()?.contains(target));
+    return this.rangeDialog.containsButton(target);
   }
 
   public containsTableButton(target: EventTarget | null): boolean {
@@ -369,7 +329,7 @@ export class PeakDrawer {
     if (restoreFocus) this.exportBtn.node()?.focus();
   }
 
-  public get rangePopoverOpen(): boolean { return this.popoverOpen; }
+  public get rangePopoverOpen(): boolean { return this.rangeDialog.isOpen; }
 
   public setResidualActive(
     active: boolean, label = "", frequencies: number[] = [], basis = "", depth = 1,
@@ -417,7 +377,8 @@ export class PeakDrawer {
     this.zoomOutBtn.property("disabled", true);
     this.zoomInBtn.property("disabled", true);
     this.fullSpectrumBtn.property("disabled", true);
-    this.rangeBtn.property("disabled", true).text("Range");
+    this.rangeDialog.setDisabled(true);
+    this.rangeDialog.setText("Range");
     this.residualBanner.classed("fobi-isolated-banner", false);
     this.residualInfo = null;
   }
@@ -459,34 +420,15 @@ export class PeakDrawer {
       .attr("title", visible ? "Hide overtone peaks for all families" : "Show overtone peaks for all families");
   }
 
-  /** Build CSV for the currently displayed primary spectrum; returns null when empty. */
-  private buildCsv(): string | null {
-    if (this.currentBins.length === 0) return null;
-    const csvText = (value: string) => `"${value.replace(/"/g, '""')}"`;
-    const rows = ["period,frequency,power,is_peak,harmonic_group,harmonic_order,time_unit,sample_interval,time_basis,time_clock,duplicate_policy,gap_policy,observed,expected,duplicate_rows,missing,filled,excluded,longest_gap,holidays,expected_interval_mode,expected_interval,expected_unit,max_interpolation_gap"];
-    const d = this.diagnostics[0];
-    this.currentBins.forEach((b) => {
-      rows.push(
-        `${b.period},${b.frequency},${b.power},${b.isPeak},${b.harmonicGroup},${b.harmonicOrder ?? ""},${csvText(this.time?.label ?? "")},${this.time?.interval ?? ""},${this.time?.basis ?? ""},${this.time?.clock ?? ""},${this.policy?.duplicates ?? ""},${this.policy?.gaps ?? ""},${d?.observed ?? ""},${d?.expected ?? ""},${d?.duplicateRows ?? ""},${d?.missing ?? ""},${d?.filled ?? ""},${d?.excluded ?? ""},${d?.longestGap ?? ""},${csvText(this.policy?.holidays ?? "")},${this.policy?.expectedIntervalMode ?? ""},${this.policy?.expectedInterval ?? ""},${this.policy?.expectedUnit ?? ""},${this.policy?.maxInterpolationGap ?? ""}`,
-      );
-    });
-    if (this.residualInfo) {
-      const info = this.residualInfo;
-      const isolated = info.mode === "isolated";
-      rows[0] += isolated
-        ? ",signal,fit_basis,kept_frequencies,time_origin,kept_cycle_fits"
-        : ",signal,fit_basis,removed_frequencies,time_origin,removed_cycle_fits";
-      const suffix = [csvText(`${isolated ? "isolated" : "residual"}: ${info.label}`), csvText(info.basis),
-        csvText(info.frequencies.join(";")), csvText(this.time?.origin ?? ""),
-        csvText(info.cycles.map(removedCycleLabel).join("; "))].join(",");
-      for (let i = 1; i < rows.length; i++) rows[i] += `,${suffix}`;
-    }
-    return rows.join("\n");
-  }
-
   private async downloadBinsToCsv(): Promise<void> {
     if (this.disposed) return;
-    const csv = this.buildCsv();
+    const csv = buildSpectrumCsv({
+      bins: this.currentBins,
+      time: this.time,
+      diagnostics: this.diagnostics,
+      policy: this.policy,
+      residual: this.residualInfo,
+    });
     if (!csv) {
       this.showToast("No data to download");
       return;
@@ -503,7 +445,13 @@ export class PeakDrawer {
 
   private async copyBinsToClipboard(): Promise<void> {
     if (this.disposed) return;
-    const csv = this.buildCsv();
+    const csv = buildSpectrumCsv({
+      bins: this.currentBins,
+      time: this.time,
+      diagnostics: this.diagnostics,
+      policy: this.policy,
+      residual: this.residualInfo,
+    });
     if (!csv) {
       this.showToast("No data to copy");
       return;

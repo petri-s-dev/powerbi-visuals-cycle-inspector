@@ -4,7 +4,7 @@ import powerbi from "powerbi-visuals-api";
 import * as d3 from "d3";
 import { FormattingSettingsService } from "powerbi-visuals-utils-formattingmodel";
 
-import { SpectrumBin, ProcessingOptions } from "./analysis/fourier";
+import { SpectrumBin } from "./analysis/fourier";
 import {
   CALCULATIONS_SPECTRUM_PROPERTIES,
   DISPLAY_SPECTRUM_PROPERTIES,
@@ -23,44 +23,31 @@ import { AnalysisCache } from "./analysis/analysisCache";
 import { VisualContextMenu } from "./ui/contextMenu";
 import type { ContextMenuSelectionId } from "./ui/contextMenu";
 import { PeakDrawer } from "./spectrum/peakDrawer";
-import type { PreparationPolicy } from "./analysis/preparation";
 import { TimeModelSettings } from "./ui/timeModelSettings";
 import { MathSettings } from "./ui/mathSettings";
 import { ChartSettings } from "./ui/chartSettings";
 import { analyzeVisualData } from "./analysis/visualAnalysis";
 import { FamilyNavigator } from "./spectrum/familyNavigator";
-import {
-  DragMode,
-  ZoomDomain,
-  ZoomHistory,
-  ZoomScaleMode,
-  clampZoomDomain,
-  isFullDomain,
-  isSameDomain,
-  panZoomDomain,
-  stepZoomDomain,
-} from "./ui/zoomHistory";
+import { DragMode } from "./ui/zoomHistory";
 import { CycleInspector } from "./inspector/cycleInspector";
-import type { InspectorOptions } from "./inspector/inspectorModel";
-import type { AnalysisMode, CycleAnalysisInput } from "./analysis/cycleAnalysis";
-import { ResidualLevel, signalVariation } from "./analysis/residualLevels";
-import { SpectrumSession } from "./spectrum/spectrumSession";
+import { ResidualLevel } from "./analysis/residualLevels";
 import {
   createSpectrumRenderContext,
   deriveSpectrumRedrawModel,
   deriveSpectrumUpdateViewModel,
-  getEffectiveSpectrumDomain,
   getSpectrumBounds,
-  getSpectrumMinSpan,
-  getSpectrumScaleMode,
 } from "./spectrum/spectrumViewModel";
-import type { RemovedCycle } from "./analysis/residualHistory";
 import { findSpectrumBinIndex } from "./spectrum/binLookup";
 import { FamilyTable, TableAction } from "./spectrum/familyTable";
 import { applyVisibilityAction } from "./spectrum/familyVisibility";
 import { timeQuantity } from "./analysis/timeLabels";
 import { applyThemeColors } from "./spectrum/chartHelpers";
 import { removeD3Listeners } from "./ui/domLifecycle";
+import { VisualChrome } from "./ui/visualChrome";
+import { bindOverlayDismissal } from "./ui/overlayDismissal";
+import { createSourceSelectionIds } from "./ui/sourceSelectionIds";
+import { SpectrumZoomController } from "./spectrum/spectrumZoomController";
+import { SpectrumAnalysisController } from "./spectrum/spectrumAnalysisController";
 import "./../style/visual.less";
 
 import VisualConstructorOptions = powerbi.extensibility.visual.VisualConstructorOptions;
@@ -75,10 +62,7 @@ export class Visual implements IVisual {
   private formattingSettings = new VisualFormattingSettingsModel();
   private formattingSettingsService: FormattingSettingsService;
   private root: d3.Selection<HTMLDivElement, unknown, null, undefined>;
-  private chrome: d3.Selection<HTMLDivElement, unknown, null, undefined>;
-  private plotStage: d3.Selection<HTMLDivElement, unknown, null, undefined>;
-  private statusBanner: d3.Selection<HTMLDivElement, unknown, null, undefined>;
-  private emptyMessage: d3.Selection<HTMLDivElement, unknown, null, undefined>;
+  private shell: VisualChrome;
   private chartRenderer: ChartRenderer;
   private peakDrawer: PeakDrawer;
   private timeModelSettings: TimeModelSettings;
@@ -88,26 +72,19 @@ export class Visual implements IVisual {
   private inspector: CycleInspector;
   private familyTable: FamilyTable;
   private frequencySpacing = 0;
-  private session = new SpectrumSession();
-  private get residual(): ResidualLevel | null { return this.session.residual; }
-  private get activeLevel(): ResidualLevel | null { return this.session.activeLevel; }
-  private get levels(): ResidualLevel[] { return this.session.levels; }
+  private analysisState: SpectrumAnalysisController;
+  private get activeLevel(): ResidualLevel | null { return this.analysisState.activeLevel; }
   // Alternative display level showing only selected fitted oscillations; never part of the residual chain.
-  private get isolated(): ResidualLevel | null { return this.session.isolated; }
-  private get originalAnalysis(): CycleAnalysisInput | null { return this.session.originalAnalysis; }
-  private get compareOriginal(): boolean { return this.session.compareOriginal; }
-  private processingOptions: ProcessingOptions | null = null;
-  private peakMetadata: { diagnostics: import("./analysis/preparation").SeriesDiagnostics[]; policy: PreparationPolicy } | null = null;
+  private get isolated(): ResidualLevel | null { return this.analysisState.isolated; }
+  private get compareOriginal(): boolean { return this.analysisState.compareOriginal; }
   private host: powerbi.extensibility.visual.IVisualHost;
   private contextMenu: VisualContextMenu;
   private analysisCache = new AnalysisCache<(ContextMenuSelectionId | null)[]>();
-  private sourceSelectionIds: (ContextMenuSelectionId | null)[] = [];
   private retainedDataView: powerbi.DataView | null = null;
   private destroyed = false;
 
-  private zoomHistory = new ZoomHistory();
+  private zoom: SpectrumZoomController;
   private lastZoomConfigKey = "";
-  private dragMode: DragMode = "zoom";
   private lastContext: RenderContext | null = null;
 
   constructor(options: VisualConstructorOptions) {
@@ -131,50 +108,15 @@ export class Visual implements IVisual {
       // The stylesheet's default theme remains usable if the host palette is incomplete.
     }
 
-    root.on("keydown.fobi", (event: KeyboardEvent) => {
-      if (event.key === "Escape" && this.chartRenderer.cancelActiveDrag()) {
-        event.stopPropagation();
-      }
+    this.shell = new VisualChrome(root);
+    this.zoom = new SpectrumZoomController({
+      getContext: () => this.lastContext,
+      redraw: (preserveSlider = false) => this.redraw(preserveSlider),
     });
-    root.on("click.dismissOverlays", (event: MouseEvent) => {
-      const target = event.target;
-      if (this.familyTable.isOpen
-        && !this.familyTable.contains(target)
-        && !this.peakDrawer.containsTableButton(target)) {
-        this.familyTable.close();
-      }
-      if (this.peakDrawer.rangePopoverOpen
-        && !this.peakDrawer.containsRangePopover(target)
-        && !this.peakDrawer.containsRangeButton(target)) {
-        this.peakDrawer.closePopover(false);
-      }
-      if (this.peakDrawer.exportMenuOpen
-        && !this.peakDrawer.containsExportMenu(target)
-        && !this.peakDrawer.containsExportButton(target)) {
-        this.peakDrawer.closeExportMenu(false);
-      }
-      const details = this.statusBanner.select<HTMLDetailsElement>("details").node();
-      if (details?.open && target instanceof Node && !details.contains(target)) {
-        details.open = false;
-      }
-    });
-
-    // Flex column header auto-measures wrapped toolbars/notes so the plot stage never collides with top chrome.
-    this.chrome = root.append("div").classed("fobi-chrome", true).style("display", "none");
-    const topRow = this.chrome.append("div").classed("fobi-chrome-row", true);
-    const toolbarHost = topRow.append("div").classed("fobi-toolbar-host", true);
-    const utilityGroup = topRow.append("div").classed("fobi-utility-group", true);
-    const residualHost = this.chrome.append("div").classed("fobi-residual-host", true);
-    const statusRow = this.chrome.append("div").classed("fobi-status-row", true);
-    this.statusBanner = statusRow.append("div").classed("fobi-status-banner", true);
-
-    this.plotStage = root.append("div").classed("fobi-plot-stage", true);
-    this.emptyMessage = this.plotStage.append("div").classed("fobi-empty-message", true)
-      .attr("role", "status").attr("aria-live", "polite").style("display", "none");
 
     this.inspector = new CycleInspector(root, (values, mode, label, frequencies, cycles) =>
-      this.analyzeLevel(values, mode, label, frequencies, cycles), {
-      getDragMode: () => this.dragMode,
+      this.analysisState.analyzeLevel(values, mode, label, frequencies, cycles), {
+      getDragMode: () => this.zoom.dragMode,
       setDragMode: (mode) => this.setDragMode(mode),
     }, (event, selectionId) => this.contextMenu.show(event, selectionId));
     this.familyNavigator = new FamilyNavigator();
@@ -183,7 +125,7 @@ export class Visual implements IVisual {
       this.host.persistProperties({ merge: [{ objectName: object, selector: null, properties: { [property]: value } }] });
     }, () => {
       if (!this.destroyed) { this.mathSettings.close(); this.chartSettings.close(); }
-    }, utilityGroup);
+    }, this.shell.utilityGroup);
     this.mathSettings = new MathSettings(root, (object, properties) => {
       if (this.destroyed) return;
       this.host.persistProperties({ merge: [{ objectName: object, selector: null, properties }] });
@@ -191,7 +133,7 @@ export class Visual implements IVisual {
       if (!this.destroyed) { this.timeModelSettings.close(); this.chartSettings.close(); }
     }, () => {
       if (!this.destroyed) this.resetCalculationsDefaults();
-    }, utilityGroup);
+    }, this.shell.utilityGroup);
     this.chartSettings = new ChartSettings(root, (object, properties) => {
       if (this.destroyed) return;
       this.host.persistProperties({ merge: [{ objectName: object, selector: null, properties }] });
@@ -199,15 +141,15 @@ export class Visual implements IVisual {
       if (!this.destroyed) { this.timeModelSettings.close(); this.mathSettings.close(); }
     }, () => {
       if (!this.destroyed) this.resetChartFormattingDefaults();
-    }, utilityGroup);
+    }, this.shell.utilityGroup);
 
     this.peakDrawer = new PeakDrawer(root, {
-      onBack: () => this.stepBackZoom(),
-      onZoomStep: (factor) => this.zoomSpectrumBy(factor),
-      onFull: () => this.resetFullSpectrum(),
+      onBack: () => this.zoom.back(),
+      onZoomStep: (factor) => this.zoom.zoomBy(factor),
+      onFull: () => this.zoom.resetFull(),
       onDragMode: (mode) => this.setDragMode(mode),
-      onApplyRange: (domain) => this.applySpectrumRange(domain),
-      onOriginal: () => this.restoreOriginal(),
+      onApplyRange: (domain) => this.zoom.applyRange(domain),
+      onOriginal: () => this.analysisState.restoreOriginal(),
       onTable: () => this.destroyed ? false : this.familyTable.toggle(),
       onCombined: () => {
         if (!this.destroyed) this.inspector.open(null);
@@ -219,12 +161,10 @@ export class Visual implements IVisual {
         applyVisibilityAction(view, { kind: "toggleOvertones" });
         this.redraw();
       },
-      onBackLevel: () => this.backOneLevel(),
+      onBackLevel: () => this.analysisState.backOneLevel(),
       onCompare: () => {
         if (this.destroyed) return;
-        const comparingOriginal = this.session.toggleCompareOriginal();
-        this.peakDrawer.setComparingOriginal(comparingOriginal);
-        this.redraw();
+        this.analysisState.toggleCompareOriginal();
       },
       onDownload: async (csv: string) => {
         if (this.destroyed) return false;
@@ -238,23 +178,41 @@ export class Visual implements IVisual {
           return false;
         }
       },
-    }, toolbarHost, residualHost, this.plotStage);
-    this.peakDrawer.setDragMode(this.dragMode);
+    }, this.shell.toolbarHost, this.shell.residualHost, this.shell.plotStage);
+    this.peakDrawer.setDragMode(this.zoom.dragMode);
 
-    this.chartRenderer = new ChartRenderer(this.plotStage, options.host, {
-      getDragMode: () => this.dragMode,
-      onPreview: (domain) => this.previewSpectrumZoom(domain),
-      onCommit: (previous, next) => this.commitSpectrumZoom(previous, next),
-      onZoomStep: (factor) => this.zoomSpectrumBy(factor),
-      onPanStep: (fraction) => this.panSpectrumBy(fraction),
-      onReset: () => this.resetFullSpectrum(),
-      onBack: () => this.stepBackZoom(),
+    this.chartRenderer = new ChartRenderer(this.shell.plotStage, options.host, {
+      getDragMode: () => this.zoom.dragMode,
+      onPreview: (domain) => this.zoom.preview(domain),
+      onCommit: (previous, next) => this.zoom.commit(previous, next),
+      onZoomStep: (factor) => this.zoom.zoomBy(factor),
+      onPanStep: (fraction) => this.zoom.panBy(fraction),
+      onReset: () => this.zoom.resetFull(),
+      onBack: () => this.zoom.back(),
     }, (familyId) => {
       if (!this.destroyed) this.inspector.open(familyId);
     });
     this.familyTable = new FamilyTable(root, (action) => this.tableAction(action),
       (id) => this.chartRenderer.familyColor(id, this.lastContext?.settings.colorHarmonics.value !== false));
     this.familyTable.setOnClose(() => this.peakDrawer.setTableOpen(false));
+
+    this.analysisState = new SpectrumAnalysisController({
+      root,
+      inspector: this.inspector,
+      peakDrawer: this.peakDrawer,
+      familyNavigator: this.familyNavigator,
+      getContext: () => this.lastContext,
+      getSettings: () => this.formattingSettings,
+      clearZoom: () => this.zoom.clear(),
+      redraw: () => this.redraw(),
+    });
+    bindOverlayDismissal(root, {
+      cancelActiveDrag: () => this.chartRenderer.cancelActiveDrag(),
+      familyTable: this.familyTable,
+      peakDrawer: this.peakDrawer,
+      closeNotes: (target) => this.shell.closeNotesOutside(target),
+    });
+
     // Reuse a retained update when the host recreates the container. Otherwise show
     // a neutral placeholder until Power BI supplies fields; Time model stays manual.
     if (rememberedUpdate) this.update(rememberedUpdate);
@@ -277,8 +235,7 @@ export class Visual implements IVisual {
         this.host.refreshHostData();
       } catch {
         if (!rememberedUpdate) {
-          this.emptyMessage.style("display", "flex").classed("fobi-placeholder", true)
-            .text("Fobi could not request data from Power BI. Refresh the visual.");
+          this.shell.showBlockedPlaceholder("Fobi could not request data from Power BI. Refresh the visual.");
         }
       }
     }
@@ -312,7 +269,7 @@ export class Visual implements IVisual {
       if (index < 0 || !this.lastContext) return;
       this.familyTable.close();
       const pad = Math.max(this.lastContext.time.interval * 1.5, action.bin.period * 0.25);
-      this.applySpectrumRange([Math.max(this.lastContext.time.interval * 1.5, action.bin.period - pad), action.bin.period + pad]);
+      this.zoom.applyRange([Math.max(this.lastContext.time.interval * 1.5, action.bin.period - pad), action.bin.period + pad]);
       this.chartRenderer.focus();
       return;
     }
@@ -360,10 +317,10 @@ export class Visual implements IVisual {
         },
         () => analyzeVisualData(dataView, this.formattingSettings),
         (result) => result.kind === "ready"
-          ? this.createSourceSelectionIds(dataView, result.primarySourceIndices)
+          ? createSourceSelectionIds(this.host, dataView, result.primarySourceIndices)
           : [],
       );
-      this.sourceSelectionIds = selectionIds;
+      this.analysisState.setSourceSelectionIds(selectionIds);
       phase = "time model panel";
       this.mathSettings.update({ timeModel: analysis.timeModel, spectrum: analysis.kind === "ready" ? analysis.spectrumDetails : undefined }, this.formattingSettings);
       this.chartSettings.update(this.formattingSettings);
@@ -375,41 +332,21 @@ export class Visual implements IVisual {
         return;
       }
 
-      this.chrome.style("display", "flex");
-      this.emptyMessage.classed("fobi-placeholder", false).style("display", "none");
+      this.shell.showContent();
       phase = "spectrum rendering";
       const { time, primary, options: procOpts, warnings } = analysis;
       const spec = this.formattingSettings.spectrumCard;
       const viewModel = deriveSpectrumUpdateViewModel(analysis, spec);
-      if (this.lastZoomConfigKey && viewModel.zoomConfigKey !== this.lastZoomConfigKey) this.zoomHistory.clear();
+      if (this.lastZoomConfigKey && viewModel.zoomConfigKey !== this.lastZoomConfigKey) this.zoom.clear();
       this.lastZoomConfigKey = viewModel.zoomConfigKey;
       this.frequencySpacing = viewModel.frequencySpacing;
-      this.processingOptions = procOpts;
-      this.peakMetadata = { diagnostics: analysis.diagnostics, policy: analysis.policy };
-      const originalUpdate = this.session.setOriginal(viewModel.analysisData, viewModel.originalKey);
-      if (originalUpdate.changed && originalUpdate.hadActiveLevel) this.zoomHistory.clear();
-      this.configureInspector();
-      this.peakDrawer.setResidualActive(this.activeLevel !== null, this.activeLevel?.label, this.activeLevel?.frequencies,
-        procOpts.logTransform ? "log1p of nonnegative values" : "prepared values", this.levels.length, this.activeLevel?.cycles,
-        this.isolated ? "isolated" : "residual");
-      this.peakDrawer.setComparingOriginal(this.compareOriginal);
-      this.updateDrawer(this.activeLevel?.bins ?? primary, time);
+      this.analysisState.setInputs(procOpts, { diagnostics: analysis.diagnostics, policy: analysis.policy });
+      const originalUpdate = this.analysisState.setOriginal(viewModel.analysisData, viewModel.originalKey);
+      if (originalUpdate.changed && originalUpdate.hadActiveLevel) this.zoom.clear();
+      this.analysisState.configureInspector();
+      this.analysisState.showActiveLevel(primary, time);
       const summary = `Interval: ${timeQuantity(Number(time.interval.toPrecision(4)), time.label)} • ${time.clock} • ${time.count} samples • Window: ${analysis.effectiveSegmentLength}`;
-      // d3's property getter throws on an empty selection, and the banner has no notes until warnings appear.
-      const notesOpen = this.statusBanner.select<HTMLDetailsElement>("details").node()?.open === true;
-      this.statusBanner.selectAll("*").remove();
-      this.statusBanner.text("").style("display", "inline-flex")
-        .attr("title", summary)
-        .classed("has-notes", warnings.length > 0)
-        .append("span").classed("fobi-status-summary", true).text(summary);
-      if (warnings.length) {
-        const notes = this.statusBanner.append("details").classed("fobi-analysis-notes", true).property("open", notesOpen);
-        notes.append("summary").text(`Notes (${warnings.length})`);
-        const content = notes.append("div").classed("fobi-status-notes", true);
-        content.append("div").text("These notes do not block the inspector.");
-        const list = content.append("ul");
-        for (const warning of warnings) list.append("li").text(warning);
-      }
+      this.shell.updateStatus(summary, warnings);
 
       this.lastContext = {
         time,
@@ -428,19 +365,16 @@ export class Visual implements IVisual {
       this.events.renderingFinished(options);
     } catch (error) {
       try {
-        this.chrome.style("display", "none");
+        this.shell.hideChrome();
         this.timeModelSettings.close();
         this.mathSettings.close();
         this.chartSettings.close();
-        this.statusBanner.style("display", "none");
-        this.chartRenderer.showEmptyState(
-          this.plotStage.node()?.clientWidth || width,
-          this.plotStage.node()?.clientHeight || Math.max(80, height - 58),
-          "",
+        this.shell.hideStatus();
+        const plotSize = this.shell.plotStageSize(width, height);
+        this.chartRenderer.showEmptyState(plotSize.width, plotSize.height, "");
+        this.shell.showErrorPlaceholder(
+          "Fobi could not render during " + phase + ". Refresh the visual or adjust the data and formatting settings.",
         );
-        this.emptyMessage.style("display", "block")
-          .classed("fobi-placeholder", false)
-          .text("Fobi could not render during " + phase + ". Refresh the visual or adjust the data and formatting settings.");
       } catch {
         // The host may detach the visual while the failure state is being rendered.
       }
@@ -449,86 +383,8 @@ export class Visual implements IVisual {
   }
 
   private setDragMode(mode: DragMode): void {
-    this.dragMode = mode;
+    this.zoom.setDragMode(mode);
     this.peakDrawer.setDragMode(mode);
-  }
-
-  private spectrumBounds(): ZoomDomain | null {
-    return this.lastContext ? getSpectrumBounds(this.lastContext) : null;
-  }
-
-  private spectrumScaleMode(): ZoomScaleMode {
-    return this.lastContext ? getSpectrumScaleMode(this.lastContext) : "linear";
-  }
-
-  private spectrumMinSpan(bounds: ZoomDomain): number {
-    return this.lastContext ? getSpectrumMinSpan(this.lastContext, bounds) : 1;
-  }
-
-  private effectiveSpectrumDomain(bounds: ZoomDomain): ZoomDomain {
-    return this.lastContext
-      ? getEffectiveSpectrumDomain(this.lastContext, this.zoomHistory.current, bounds)
-      : bounds;
-  }
-
-  private previewSpectrumZoom(domain: ZoomDomain): void {
-    this.zoomHistory.current = [...domain];
-    this.redraw(true);
-  }
-
-  private commitSpectrumZoom(previous: ZoomDomain, next: ZoomDomain): void {
-    const bounds = this.spectrumBounds();
-    if (!bounds) return;
-    const clamped = clampZoomDomain(next, bounds, this.spectrumMinSpan(bounds), this.spectrumScaleMode());
-    const storedPrevious = this.lastContext?.familyView?.domain &&
-      isSameDomain(previous, this.lastContext.familyView.domain) &&
-      !this.zoomHistory.canGoBack ? null : previous;
-    this.zoomHistory.commit(storedPrevious, clamped);
-    this.redraw(true);
-  }
-
-  private applySpectrumRange(domain: ZoomDomain): void {
-    const bounds = this.spectrumBounds();
-    if (!bounds) return;
-    const mode = this.spectrumScaleMode();
-    const clamped = clampZoomDomain(domain, bounds, this.spectrumMinSpan(bounds), mode);
-    if (isSameDomain(this.effectiveSpectrumDomain(bounds), clamped)) return;
-    this.zoomHistory.zoom(clamped);
-    this.redraw();
-  }
-
-  private zoomSpectrumBy(factor: number): void {
-    const bounds = this.spectrumBounds();
-    if (!bounds) return;
-    const mode = this.spectrumScaleMode();
-    const current = this.effectiveSpectrumDomain(bounds);
-    const next = stepZoomDomain(current, bounds, factor, this.spectrumMinSpan(bounds), mode, 0.5);
-    if (!isSameDomain(current, next)) {
-      this.zoomHistory.zoom(next);
-      this.redraw();
-    }
-  }
-
-  private panSpectrumBy(fraction: number): void {
-    const bounds = this.spectrumBounds();
-    if (!bounds) return;
-    const mode = this.spectrumScaleMode();
-    const current = this.effectiveSpectrumDomain(bounds);
-    const next = panZoomDomain(current, bounds, fraction, mode);
-    if (!isSameDomain(current, next)) {
-      this.zoomHistory.zoom(next);
-      this.redraw();
-    }
-  }
-
-  private resetFullSpectrum(): void {
-    const bounds = this.spectrumBounds();
-    if (!bounds) return;
-    const mode = this.spectrumScaleMode();
-    const current = this.effectiveSpectrumDomain(bounds);
-    if (isFullDomain(current, bounds, mode)) return;
-    this.zoomHistory.zoom(bounds);
-    this.redraw();
   }
 
   private resetCalculationsDefaults(): void {
@@ -548,146 +404,26 @@ export class Visual implements IVisual {
     });
   }
 
-  private stepBackZoom(): void {
-    if (!this.zoomHistory.canGoBack) return;
-    this.zoomHistory.back();
-    this.redraw();
-  }
-
   /** Clear stale visual state whenever the current input cannot be displayed. */
   private showBlockedState(width: number, height: number, message: string): void {
-    this.chrome.style("display", "none");
+    this.shell.hideChrome();
     this.clearInspection();
     this.peakDrawer.clear();
     this.familyTable.clear();
     this.familyNavigator.clear();
-    this.zoomHistory.clear();
-    this.statusBanner.style("display", "none");
+    this.zoom.clear();
+    this.shell.hideStatus();
     this.lastContext = null;
-    this.chartRenderer.showEmptyState(
-      this.plotStage.node()?.clientWidth || width,
-      this.plotStage.node()?.clientHeight || Math.max(80, height - 58),
-      "",
-    );
-    this.emptyMessage.style("display", "flex").classed("fobi-placeholder", true).text(message);
+    const plotSize = this.shell.plotStageSize(width, height);
+    this.chartRenderer.showEmptyState(plotSize.width, plotSize.height, "");
+    this.shell.showBlockedPlaceholder(message);
   }
 
   private clearInspection(): void {
     this.inspector.clear();
     this.familyTable.clear();
-    this.session.clear();
-    this.processingOptions = null;
-    this.peakMetadata = null;
-    this.sourceSelectionIds = [];
+    this.analysisState.clear();
     this.peakDrawer.setResidualActive(false);
-  }
-
-  private updateDrawer(bins: SpectrumBin[], time: RenderContext["time"]): void {
-    if (!this.peakMetadata) return;
-    this.peakDrawer.update(bins, time,
-      this.peakMetadata.diagnostics, this.peakMetadata.policy);
-  }
-
-  /** Build host identities only for prepared slots with one unambiguous source row. */
-  private createSourceSelectionIds(
-    dataView: powerbi.DataView | undefined,
-    sourceIndices: (number | null)[] | undefined,
-  ): (ContextMenuSelectionId | null)[] {
-    const indices = sourceIndices ?? [];
-    const category = dataView?.categorical?.categories?.[0];
-    const valueColumns = dataView?.categorical?.values;
-    const valueColumn = valueColumns?.[0];
-    if (!category || typeof this.host.createSelectionIdBuilder !== "function") {
-      return indices.map(() => null);
-    }
-    return indices.map((sourceIndex) => {
-      if (sourceIndex === null || sourceIndex < 0 || sourceIndex >= category.values.length) return null;
-      try {
-        const builder = this.host.createSelectionIdBuilder().withCategory(category, sourceIndex);
-        if (valueColumns && valueColumn) builder.withSeries(valueColumns, valueColumn);
-        return builder.createSelectionId();
-      } catch {
-        // Retain a category identity when a host cannot serialize the value-series portion.
-        try {
-          return this.host.createSelectionIdBuilder().withCategory(category, sourceIndex).createSelectionId();
-        } catch {
-          return null;
-        }
-      }
-    });
-  }
-
-  /** Keep inspector inputs aligned with the spectrum currently displayed. */
-  private configureInspector(): void {
-    if (!this.originalAnalysis) return;
-    const original = this.originalAnalysis;
-    const data: CycleAnalysisInput = {
-      ...original,
-      values: this.activeLevel?.values ?? original.values,
-      bins: this.activeLevel?.bins ?? original.bins,
-      level: this.levels.length,
-      isolated: this.isolated !== null,
-      originalVariation: signalVariation(original.values),
-      removedCycles: this.residual?.cycles,
-    };
-    const rootNode = this.root.node();
-    const viewportWidth = rootNode?.clientWidth || Number.parseFloat(this.root.style("width")) || undefined;
-    const viewportHeight = rootNode?.clientHeight || Number.parseFloat(this.root.style("height")) || undefined;
-    const options: InspectorOptions = {
-      selectionIds: this.activeLevel === null ? this.sourceSelectionIds : undefined,
-      calendarSuggestions: this.formattingSettings.spectrumCard.calendarSuggestions.value,
-      showZoomSlider: this.formattingSettings.spectrumCard.zoomSlider?.value !== false,
-      viewportWidth,
-      viewportHeight,
-    };
-    this.inspector.configure(data, options);
-  }
-
-  /** Recompute the displayed primary spectrum either after subtracting fitted waves
-   * (residual) or from just the selected fitted waves (isolated, without level/trend). */
-  private analyzeLevel(
-    values: number[], mode: AnalysisMode, label: string, frequencies: number[], cycles: RemovedCycle[],
-  ): string | null {
-    const context = this.lastContext;
-    const processingOptions = this.processingOptions;
-    const result = this.session.analyzeLevel({
-      values, mode, label, frequencies, cycles, processingOptions,
-      interval: context ? context.time.interval : null,
-    });
-    if (result.ok === false) return result.error;
-    this.peakDrawer.setComparingOriginal(false);
-    this.configureInspector();
-    this.zoomHistory.clear();
-    this.familyNavigator.clear();
-    const active = result.activeLevel;
-    this.peakDrawer.setResidualActive(true, active.label, active.frequencies,
-      processingOptions!.logTransform ? "log1p of nonnegative values" : "prepared values",
-      this.levels.length, active.cycles ?? [], mode);
-    this.updateDrawer(result.bins, context!.time);
-    this.redraw();
-    return null;
-  }
-
-  private restoreOriginal(): void {
-    this.session.restoreOriginal();
-    this.peakDrawer.setComparingOriginal(false);
-    this.refreshLevel();
-  }
-
-  private backOneLevel(): void {
-    this.session.backOneLevel();
-    this.refreshLevel();
-  }
-
-  private refreshLevel(): void {
-    this.session.refreshLevel();
-    this.zoomHistory.clear();
-    this.familyNavigator.clear();
-    this.configureInspector();
-    this.peakDrawer.setResidualActive(Boolean(this.residual), this.residual?.label, this.residual?.frequencies,
-      this.processingOptions?.logTransform ? "log1p of nonnegative values" : "prepared values", this.levels.length, this.residual?.cycles);
-    if (this.lastContext) this.updateDrawer(this.residual?.bins ?? this.lastContext.bins, this.lastContext.time);
-    this.redraw();
   }
 
   private redraw(preserveSlider = false): void {
@@ -699,9 +435,9 @@ export class Visual implements IVisual {
       displayBins, bounds, Boolean(settings.logXAxis?.value),
       time.label, !this.activeLevel && settings.focusDominant?.value !== false,
     );
-    const redrawModel = deriveSpectrumRedrawModel(this.lastContext, this.zoomHistory.current);
+    const redrawModel = deriveSpectrumRedrawModel(this.lastContext, this.zoom.current);
     this.peakDrawer.setZoomState({
-      canGoBack: this.zoomHistory.canGoBack,
+      canGoBack: this.zoom.canGoBack,
       canReset: redrawModel.canReset,
       canZoomIn: redrawModel.canZoomIn,
       canZoomOut: redrawModel.canZoomOut,
@@ -711,11 +447,11 @@ export class Visual implements IVisual {
       unit: time.label,
     });
     // Measure after chrome text/banner updates so wrapped headers never overlap the SVG.
-    const measuredWidth = this.plotStage.node()?.clientWidth || this.lastContext.width;
+    const measuredWidth = this.shell.plotStage.node()?.clientWidth || this.lastContext.width;
     this.familyTable.setWidth(Math.max(120, measuredWidth));
     this.updateFamilyDisplay();
-    const chromeHeight = this.chrome.node()?.offsetHeight ?? 58;
-    const measuredHeight = this.plotStage.node()?.clientHeight
+    const chromeHeight = this.shell.chrome.node()?.offsetHeight ?? 58;
+    const measuredHeight = this.shell.plotStage.node()?.clientHeight
       || Math.max(80, this.lastContext.height - chromeHeight);
     const renderContext = createSpectrumRenderContext({
       context: this.lastContext,
@@ -725,7 +461,7 @@ export class Visual implements IVisual {
       isolated: this.isolated !== null,
       compareOriginal: this.compareOriginal,
     });
-    this.chartRenderer.render(renderContext, this.zoomHistory.current, preserveSlider);
+    this.chartRenderer.render(renderContext, this.zoom.current, preserveSlider);
   }
 
   /** Release deferred work and interaction handles when Power BI removes this instance. */
@@ -749,4 +485,3 @@ export class Visual implements IVisual {
     );
   }
 }
-

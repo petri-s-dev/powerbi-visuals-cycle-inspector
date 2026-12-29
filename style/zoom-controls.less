@@ -1,0 +1,266 @@
+// Zoom groups, range popover, brush, hints and plot toolbar.
+.fobi-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  flex-wrap: nowrap;
+  padding: 1px;
+  border: 1px solid var(--fobi-border, #cbd5e1);
+  border-radius: 5px;
+  background: var(--fobi-surface, rgba(255, 255, 255, 0.72));
+}
+
+.fobi-zoom-group > .fobi-btn {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 3px 7px;
+}
+
+.fobi-zoom-group > .fobi-btn:not(:first-child) {
+  border-left: 1px solid var(--fobi-grid, #e2e8f0);
+}
+
+.fobi-zoom-group > .fobi-btn:hover,
+.fobi-zoom-mode button:hover {
+  background: color-mix(in srgb, var(--fobi-accent, #2563eb) 9%, var(--fobi-surface, #fff));
+}
+
+.fobi-zoom-mode {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 3px;
+  padding-left: 3px;
+  border-left: 1px solid var(--fobi-grid, #e2e8f0);
+
+  button {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 3px 7px;
+  }
+
+  button:first-child {
+    border-radius: 3px 0 0 3px;
+  }
+
+  button:last-child {
+    border-radius: 0 3px 3px 0;
+    margin-left: -1px;
+  }
+
+  button[aria-pressed="true"],
+  button.active {
+    background: color-mix(in srgb, var(--fobi-accent, #2563eb) 16%, var(--fobi-surface, #fff));
+    color: var(--fobi-text, #334155);
+    border: 1px solid var(--fobi-accent, #2563eb);
+    position: relative;
+    z-index: 1;
+  }
+
+  svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+}
+
+.fobi-range-btn {
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fobi-muted, #64748b) 9%, var(--fobi-surface, #fff));
+  color: var(--fobi-muted, #64748b);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 9px;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fobi-range-btn:hover,
+.fobi-range-btn[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--fobi-accent, #2563eb) 12%, var(--fobi-surface, #fff));
+  color: var(--fobi-accent, #2563eb);
+}
+
+.fobi-range-btn:focus-visible {
+  outline: 2px solid var(--fobi-accent, #2563eb);
+  outline-offset: 1px;
+}
+
+.fobi-plot-overlay.fobi-family-interactive { cursor: pointer; }
+
+.fobi-range-popover {
+  position: absolute;
+  top: 28px;
+  left: 8px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--fobi-surface, #ffffff);
+  border: 1px solid var(--fobi-border, #94a3b8);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  font-size: 11px;
+  color: var(--fobi-text, #334155);
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  input {
+    width: 96px;
+    font: inherit;
+    padding: 2px 4px;
+    border: 1px solid var(--fobi-border, #cbd5e1);
+    border-radius: 3px;
+  }
+
+  input[type="date"] {
+    width: 124px;
+  }
+}
+
+.fobi-range-popover-inline {
+  position: static;
+  margin: 4px 0 6px;
+  box-shadow: none;
+}
+
+.fobi-range-unit {
+  color: var(--fobi-muted, #64748b);
+}
+
+.fobi-zoom-brush-box {
+  fill: color-mix(in srgb, var(--fobi-accent, #2563eb) 18%, transparent);
+  stroke: var(--fobi-accent, #2563eb);
+  stroke-width: 1;
+  stroke-dasharray: 4, 2;
+}
+
+.fobi-zoom-brush-label {
+  fill: var(--fobi-text, #1e3a8a);
+  font-size: 10px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--fobi-surface, #ffffff);
+  stroke-opacity: 0.9;
+  stroke-width: 3px;
+}
+
+.fobi-zoom-hint {
+  position: absolute;
+  right: 14px;
+  bottom: 8px;
+  z-index: 5;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #f8fafc;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.fobi-zoom-hint-inline {
+  position: static;
+  display: inline-block;
+  margin: 2px 0;
+  width: fit-content;
+}
+
+.fobi-zoom-slider-handle:hover .fobi-zoom-slider-grip {
+  filter: brightness(0.9);
+}
+
+.fobi-svg:focus-visible,
+.fobi-time-svg-wrap svg:focus-visible {
+  outline: 2px solid var(--fobi-accent, #2563eb);
+  outline-offset: -2px;
+}
+
+.fobi-compact {
+  .fobi-range-popover {
+    top: 56px;
+    max-width: calc(100% - 16px);
+  }
+  .fobi-range-btn {
+    max-width: 120px;
+  }
+}
+
+.fobi-inspector .fobi-zoom-group {
+  flex-wrap: wrap;
+}
+
+.fobi-plot-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin: 0 0 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+
+  .fobi-btn,
+  .fobi-zoom-mode button,
+  .fobi-range-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 24px;
+    margin: 0;
+    padding: 3px 7px;
+    border: 1px solid var(--fobi-border, #cbd5e1);
+    border-radius: 3px;
+    background: var(--fobi-surface, #fff);
+    white-space: nowrap;
+  }
+
+  > .fobi-btn:not(:first-child) { border-left-color: var(--fobi-border, #cbd5e1); }
+
+  .fobi-zoom-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    button[aria-pressed="true"],
+    button.active {
+      background: color-mix(in srgb, var(--fobi-accent, #2563eb) 16%, var(--fobi-surface, #fff));
+      color: var(--fobi-text, #334155);
+      border-color: var(--fobi-accent, #2563eb);
+      position: static;
+      z-index: auto;
+    }
+
+    svg { width: 14px; height: 14px; }
+  }
+
+  .fobi-range-btn {
+    width: 190px;
+    flex: 0 0 auto;
+    color: var(--fobi-muted, #64748b);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+

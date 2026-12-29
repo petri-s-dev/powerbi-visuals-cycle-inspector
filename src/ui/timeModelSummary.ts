@@ -1,5 +1,5 @@
 import * as d3 from "d3";
-import type { TimeModelView } from "./timeModelSettings";
+import type { TimeModelView } from "../analysis/timeModelView";
 import { timeQuantity } from "../analysis/timeLabels";
 
 /** Show delivered-data counts and blocking issues. */

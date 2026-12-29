@@ -1,0 +1,128 @@
+// Shared interaction states and dark-theme overrides.
+.fobi-container {
+  color-scheme: light;
+  button:not(:disabled):not(.fobi-inspector-primary):not(.fobi-panel-close):hover {
+    background-color: color-mix(in srgb, var(--fobi-accent, #2563eb) 10%, var(--fobi-surface, #fff));
+    border-color: var(--fobi-accent, #2563eb);
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  .fobi-svg:focus-visible,
+  .fobi-time-svg-wrap svg:focus-visible {
+    outline: 2px solid var(--fobi-accent, #2563eb);
+    outline-offset: 2px;
+  }
+}
+
+.fobi-dark-theme {
+  color-scheme: dark;
+  color: var(--fobi-text);
+
+  .fobi-inspector,
+  .fobi-family-table,
+  .fobi-panel,
+  .fobi-range-popover,
+  .fobi-export-menu {
+    background: var(--fobi-surface);
+    color: var(--fobi-text);
+  }
+
+  button,
+  input,
+  select {
+    background-color: var(--fobi-surface);
+    color: var(--fobi-text);
+    border-color: var(--fobi-border);
+  }
+
+  .fobi-time-model-button,
+  .fobi-math-button,
+  .fobi-chart-button,
+  .fobi-btn {
+    background-color: transparent;
+    color: var(--fobi-text);
+    border-color: var(--fobi-border);
+  }
+
+  .fobi-zoom-mode button[aria-pressed="true"],
+  .fobi-zoom-mode button.active,
+  .fobi-btn.active {
+    background: color-mix(in srgb, var(--fobi-accent) 24%, var(--fobi-surface));
+    border: 1px solid var(--fobi-accent);
+    color: var(--fobi-text);
+  }
+
+  .fobi-inspector-header,
+  .fobi-inspector-footer,
+  .fobi-panel-header,
+  .fobi-inspector-table th,
+  .fobi-table th {
+    background: var(--fobi-surface);
+    color: var(--fobi-text);
+  }
+
+  .fobi-inspector-summary,
+  .fobi-component-editor,
+  .fobi-component-message,
+  .fobi-inspector-table td,
+  .fobi-table td,
+  .fobi-combined-family,
+  .fobi-component-family,
+  .fobi-panel-section,
+  .fobi-math-toggle-row {
+    background-color: color-mix(in srgb, var(--fobi-text) 8%, var(--fobi-surface));
+    color: var(--fobi-text);
+    border-color: var(--fobi-border);
+  }
+
+  .fobi-diagnostic-card {
+    background-color: color-mix(in srgb, var(--fobi-text) 5%, var(--fobi-surface));
+    color: var(--fobi-text);
+    border-color: var(--fobi-border);
+  }
+  .fobi-panel-section,
+  .fobi-diagnostic-card {
+    border-color: color-mix(in srgb, var(--fobi-border) 20%, var(--fobi-surface));
+  }
+  .fobi-diagnostic-card .fobi-diagnostic-warning { color: var(--fobi-text); }
+
+  .fobi-family-hidden td,
+  .fobi-inspector-note,
+  .fobi-math-subtitle,
+  .fobi-math-hint,
+  .fobi-time-model-note,
+  .fobi-range-unit {
+    color: var(--fobi-muted);
+  }
+
+  .fobi-inspector-views button[aria-pressed="true"],
+  .fobi-inspector-time-modes button[aria-pressed="true"] {
+    background-color: var(--fobi-selected-bg);
+    color: var(--fobi-text);
+  }
+
+  .fobi-residual-banner {
+    background-color: color-mix(in srgb, var(--fobi-accent) 16%, var(--fobi-surface));
+    color: var(--fobi-text);
+    border-color: var(--fobi-border);
+  }
+
+  .fobi-status-banner .fobi-analysis-notes > summary {
+    color: color-mix(in srgb, var(--fobi-warning, #b45309) 45%, #ffffff);
+  }
+
+  .fobi-inspector svg .tick text,
+  .fobi-time-svg-wrap svg .tick text {
+    fill: var(--fobi-text);
+  }
+
+  .fobi-zoom-hint {
+    background: var(--fobi-surface);
+    color: var(--fobi-text);
+    border: 1px solid var(--fobi-border);
+  }
+}
+

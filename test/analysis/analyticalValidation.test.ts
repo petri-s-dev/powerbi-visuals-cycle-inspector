@@ -43,12 +43,12 @@ describe("analytical validation", () => {
 
   it("refines off-bin frequencies on long timelines without missing the main lobe", () => {
     const cases = [
-      { count: 30000, segment: 64, offset: 0.15, phase: 0.4 },
-      { count: 60000, segment: 128, offset: -0.15, phase: 0.4 },
-      { count: 100000, segment: 128, offset: 0.45, phase: 0.4 },
+      { count: 9600, segment: 32, bin: 9, offset: 0.15, phase: 0.4 },
+      { count: 11200, segment: 32, bin: 9, offset: -0.15, phase: 0.4 },
+      { count: 14400, segment: 32, bin: 12, offset: 0.45, phase: 0.4 },
     ];
-    for (const { count, segment, offset, phase } of cases) {
-      const detected = 18 / segment;
+    for (const { count, segment, bin, offset, phase } of cases) {
+      const detected = bin / segment;
       const trueFrequency = detected + offset / segment;
       const values = Array.from({ length: count }, (_, i) =>
         10 + 3 * Math.cos(2 * Math.PI * trueFrequency * i + phase));

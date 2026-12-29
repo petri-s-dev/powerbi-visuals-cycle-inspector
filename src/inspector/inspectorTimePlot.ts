@@ -21,6 +21,29 @@ import {
   renderZoomSlider,
   ZoomSliderHandle,
 } from "../ui/zoomControls";
+import {
+  RangePopoverHandle,
+  ZoomButtonSelection,
+  ZoomDivSelection,
+  appendZoomButton,
+  appendZoomStepButtons,
+  createDragModeToggle,
+  createRangePopover,
+} from "../ui/zoomToolbar";
+import {
+  TimePlotPoint,
+  computeTimePlotBounds,
+  computeTimePlotLayout,
+  computeTimePlotYDomain,
+  downsampleTimeSeries,
+  formatTimePlotDate,
+  formatTimePlotPopover,
+  initialTimePlotRange,
+  isCalendarDateMode,
+  parseTimePlotPopoverRange,
+  sampleTimeSeries,
+  timePlotWindow,
+} from "./timePlotModel";
 
 export interface TimePlotOptions {
   time: TimeModel;
@@ -55,14 +78,152 @@ export interface TimePlotHandle {
   dispose: () => void;
 }
 
+/** Shared color for the primary comparison/residual series in non-high-contrast themes. */
+export const RESIDUAL_SERIES_COLOR = "var(--fobi-accent, #2563eb)";
+
+type PathSelection = d3.Selection<SVGPathElement, unknown, null, undefined>;
+
+interface TimePlotToolbarConfig {
+  unit: string;
+  minSpan: number;
+  isCalendarDates: boolean;
+  datePresets: { label: string; range: TimeRange }[];
+  getDragMode: () => DragMode;
+  setDragMode: (mode: DragMode) => void;
+  isDisposed: () => boolean;
+  onBack: () => void;
+  onZoomStep: (factor: number) => void;
+  onDefaultRange: () => void;
+  onFullRange: () => void;
+  onRangePreset: (range: TimeRange) => void;
+  onRangeOpen: (dialog: RangePopoverHandle) => void;
+  onRangeApply: (dialog: RangePopoverHandle) => void;
+}
+
+interface TimePlotToolbar {
+  backBtn: ZoomButtonSelection;
+  zoomOutBtn: ZoomButtonSelection;
+  zoomInBtn: ZoomButtonSelection;
+  defaultBtn: ZoomButtonSelection;
+  allBtn: ZoomButtonSelection;
+  rangeDialog: RangePopoverHandle;
+}
+
+function renderCompactZoomIcon(button: ZoomButtonSelection): void {
+  const svg = button.append("svg").attr("viewBox", "0 0 16 16").attr("aria-hidden", "true");
+  svg.append("circle").attr("cx", 6.5).attr("cy", 6.5).attr("r", 3.5);
+  svg.append("line").attr("x1", 9.2).attr("y1", 9.2).attr("x2", 13).attr("y2", 13);
+}
+
+function renderCompactPanIcon(button: ZoomButtonSelection): void {
+  button.append("svg").attr("viewBox", "0 0 16 16").attr("aria-hidden", "true")
+    .append("path").attr("d", "M6 2.5a1 1 0 0 1 2 0V7h1a1 1 0 0 1 1 1v1h1a1 1 0 0 1 1 1l-1 2.5a3 3 0 0 1-2.8 2H7a3 3 0 0 1-2.4-1.2L3 11a1 1 0 0 1 1.5-1.3L5 10V5a1 1 0 0 1 1-1z");
+}
+
+function createTimePlotToolbar(
+  toolbarHost: ZoomDivSelection,
+  popoverHost: ZoomDivSelection,
+  config: TimePlotToolbarConfig,
+): TimePlotToolbar {
+  const controls = toolbarHost.append("div").classed("fobi-time-controls fobi-zoom-group fobi-plot-toolbar", true)
+    .attr("role", "group").attr("aria-label", "Time view zoom and pan");
+  const { back, zoomOut, zoomIn } = appendZoomStepButtons(controls, {
+    backAriaLabel: "Back to previous time view",
+    onBack: config.onBack,
+    onZoomStep: config.onZoomStep,
+  });
+  const defaultBtn = appendZoomButton(controls, {
+    text: "Default", title: "Return to the opening 10-cycle window",
+  }).on("click", () => config.onDefaultRange());
+  for (const preset of config.datePresets) {
+    appendZoomButton(controls, { text: preset.label })
+      .on("click", () => config.onRangePreset(preset.range));
+  }
+  const allBtn = appendZoomButton(controls, {
+    text: "All", title: "Show full timeline (Home / 0)",
+  }).on("click", () => config.onFullRange());
+  createDragModeToggle(controls, {
+    zoomAriaLabel: "Box zoom drag mode",
+    zoomTitle: "Box zoom (drag). Shift+drag pans.",
+    panAriaLabel: "Pan drag mode",
+    panTitle: "Pan (drag)",
+    getMode: config.getDragMode,
+    onSelect: config.setDragMode,
+    isDisposed: config.isDisposed,
+    renderZoomIcon: renderCompactZoomIcon,
+    renderPanIcon: renderCompactPanIcon,
+  });
+  const rangeDialog = createRangePopover({
+    toolbar: controls,
+    host: popoverHost,
+    buttonClassName: "fobi-btn fobi-range-btn",
+    buttonTitle: "Edit exact start and span",
+    popoverClassName: "fobi-range-popover-inline",
+    dialogLabel: "Edit time range",
+    startLabel: config.isCalendarDates ? "Start date " : `Start (${config.unit}) `,
+    startInputType: config.isCalendarDates ? "date" : "number",
+    startInputStep: config.isCalendarDates ? null : "any",
+    spanLabel: `Span (${config.unit}) `,
+    spanInputMin: String(config.minSpan),
+    isDisposed: config.isDisposed,
+    onOpen: config.onRangeOpen,
+    onApply: config.onRangeApply,
+  });
+  return { backBtn: back, zoomOutBtn: zoomOut, zoomInBtn: zoomIn, defaultBtn, allBtn, rangeDialog };
+}
+
+function renderTimePlotWaves(
+  panel: ZoomDivSelection,
+  waves: TimePlotOptions["waves"],
+  keepSpace: boolean,
+  geometry: { width: number; left: number; plotWidth: number; plotHeight: number },
+  highContrast: boolean,
+): { paths: PathSelection[]; scale: d3.ScaleLinear<number, number> | null } {
+  const wavePaths: PathSelection[] = [];
+  if (!waves?.length && !keepSpace) return { paths: wavePaths, scale: null };
+
+  const wavesHost = panel.append("div").classed("fobi-inspector-waves", true);
+  wavesHost.append("p").classed("fobi-inspector-legend", true)
+    .text("Individual family contributions · centered on zero, excluding trend and level");
+  const colors = d3.schemeTableau10;
+  const waveDashes = ["", "5,3", "2,3", "7,2,1,2", "1,2"];
+  const legend = wavesHost.append("div").classed("fobi-inspector-legend", true);
+  const waveSvg = wavesHost.append("svg").attr("width", "100%").attr("height", 100)
+    .attr("viewBox", `0 0 ${geometry.width} 100`)
+    .attr("role", "img").attr("aria-label", waves?.length
+      ? "Individual family wave contributions" : "Individual family waves unavailable until components are selected");
+  const wavePlot = waveSvg.append("g").attr("transform", `translate(${geometry.left},0)`);
+  const waveClip = wavePlot.append("svg").attr("width", geometry.plotWidth).attr("height", 85).style("overflow", "hidden");
+  let magnitude = 0;
+  for (const wave of waves ?? []) for (const v of wave.values) if (Number.isFinite(v)) magnitude = Math.max(magnitude, Math.abs(v));
+  const waveY = d3.scaleLinear().domain([-(magnitude || 1), magnitude || 1]).nice().range([82, 3]);
+  waveSvg.append("g").attr("transform", `translate(${geometry.left},0)`)
+    .call(d3.axisLeft(waveY).ticks(geometry.plotHeight < 110 ? 2 : 3).tickFormat(d3.format(".2~g")));
+  waveClip.append("line").attr("x2", geometry.plotWidth).attr("y1", waveY(0)).attr("y2", waveY(0))
+    .attr("stroke", "var(--fobi-border, #94a3b8)").attr("stroke-dasharray", "3,3");
+  if (!waves?.length) {
+    legend.append("span").text("\u00a0");
+    waveSvg.append("text").attr("x", geometry.left + geometry.plotWidth / 2).attr("y", 46)
+      .attr("text-anchor", "middle").attr("dominant-baseline", "middle")
+      .attr("font-size", 11).attr("fill", "var(--fobi-muted, #475569)")
+      .text("Select components to show family waves");
+  } else for (const wave of waves) {
+    const color = highContrast ? "var(--fobi-text, #334155)" : colors[wave.id % colors.length];
+    const dash = waveDashes[wave.id % waveDashes.length];
+    legend.append("span").style("color", color).style("margin-right", "12px")
+      .text(highContrast ? `Family ${wave.id + 1}${dash ? ` · ${dash}` : " · solid"}` : `● Family ${wave.id + 1}`);
+    const path = waveClip.append("path").attr("fill", "none").attr("stroke", color).attr("stroke-width", 1.4);
+    if (highContrast && dash) path.attr("stroke-dasharray", dash);
+    wavePaths.push(path);
+  }
+  return { paths: wavePaths, scale: waveY };
+}
+
 /**
  * Render the time-domain comparison with the shared zoom/pan grammar:
  * box-zoom drag, Shift+drag or Pan mode, Ctrl+wheel zoom, Shift+wheel pan,
  * Power BI-style X-axis zoom slider with sparkline, keyboard shortcuts, and history.
  */
-/** Shared color for the primary comparison/residual series in non-high-contrast themes. */
-export const RESIDUAL_SERIES_COLOR = "var(--fobi-accent, #2563eb)";
-
 export function renderTimePlot(
   panel: d3.Selection<HTMLDivElement, unknown, null, undefined>,
   series: number[][],
@@ -76,149 +237,56 @@ export function renderTimePlot(
   if (total <= 0) return { dispose: () => {} };
   let disposed = false;
 
-  const bounds: ZoomDomain = [0, total];
-  const minSpan = Math.min(total, 2 * interval);
-  const defaultSpan = Math.min(total, Math.max(minSpan, options.defaultSpan));
-  const defaultRange: TimeRange = [total - defaultSpan, total];
+  const { bounds, minSpan, defaultRange } = computeTimePlotBounds(total, interval, options.defaultSpan);
   const hasDates = timeDate(0, options.time) !== null;
-  const isCalendarDates = options.time.clock === "calendar" && Boolean(options.time.origin) && Boolean(options.time.secondsPerUnit);
+  const isCalendarDates = isCalendarDateMode(options.time);
   const showSlider = options.showZoomSlider !== false;
   const empty = Boolean(options.empty);
 
   const reference = options.residual?.reference ?? options.trend;
-  let min = Infinity;
-  let max = -Infinity;
-  for (const values of options.residual && !options.residual.showOriginal ? series.slice(1) : series)
-    for (const v of values) if (Number.isFinite(v)) { min = Math.min(min, v); max = Math.max(max, v); }
-  if (options.bandRmse !== null) { min -= 2 * options.bandRmse; max += 2 * options.bandRmse; }
-  if (reference) {
-    const end = reference.intercept + reference.slope * total;
-    const spread = options.residual ? 2 * options.residual.rmse : 0;
-    min = Math.min(min, reference.intercept - spread, end - spread);
-    max = Math.max(max, reference.intercept + spread, end + spread);
-  }
-  if (empty && (!Number.isFinite(min) || !Number.isFinite(max))) { min = -1; max = 1; }
+  const yDomain = computeTimePlotYDomain(series, total, {
+    trend: options.trend,
+    bandRmse: options.bandRmse,
+    residual: options.residual,
+    empty,
+  });
   // Validate before creating controls so invalid data cannot leave handlers behind.
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return { dispose: () => {} };
+  if (!yDomain) return { dispose: () => {} };
 
-  // Use real pixel width (no viewBox floor) so tick text never shrinks in narrow panels.
+  // Width is measured before toolbar chrome exists so controls never change the plot scale.
   const measuredWidth = panel.node()?.clientWidth;
-  const width = measuredWidth ? Math.max(1, measuredWidth - 24) : 396;
-  // 16px keeps the slider sparkline (renderZoomSlider hides it below 16) while saving vertical room.
-  const sliderHeight = 16;
-  const sliderOffset = showSlider ? sliderHeight + 2 : 0;
-  const left = width < 260 ? 38 : 58;
-  const rightPad = width < 260 ? 4 : 8;
-  const plotWidth = Math.max(1, width - left - rightPad);
-  const xTickCount = Math.max(2, Math.min(4, Math.floor(plotWidth / 70)));
-  const highContrast = Boolean(panel.node()?.closest(".fobi-high-contrast"));
-
-  const controls = toolbarHost.append("div").classed("fobi-time-controls fobi-zoom-group fobi-plot-toolbar", true)
-    .attr("role", "group").attr("aria-label", "Time view zoom and pan");
-
-  const backBtn = controls.append("button").attr("type", "button").classed("fobi-btn", true)
-    .attr("aria-label", "Back to previous time view")
-    .attr("title", "Back to previous view (Backspace / Alt+←)")
-    .text("↶");
-  const zoomOutBtn = controls.append("button").attr("type", "button").classed("fobi-btn", true)
-    .attr("aria-label", "Zoom out").attr("title", "Zoom out (−)").text("−");
-  const zoomInBtn = controls.append("button").attr("type", "button").classed("fobi-btn", true)
-    .attr("aria-label", "Zoom in").attr("title", "Zoom in (+)").text("+");
-  const defaultBtn = controls.append("button").attr("type", "button").classed("fobi-btn", true)
-    .attr("title", "Return to the opening 10-cycle window").text("Default");
-
+  const datePresets: { label: string; range: TimeRange }[] = [];
   if (hasDates && options.time.secondsPerUnit) {
     for (const [label, days] of [["30d", 30], ["90d", 90], ["1y", 365.25]] as [string, number][]) {
-      controls.append("button").attr("type", "button").classed("fobi-btn", true).text(label).on("click", () => {
-        const span = Math.min(total, days * 86400 / options.time.secondsPerUnit!);
-        commitRange([total - span, total]);
-      });
+      const span = Math.min(total, days * 86400 / options.time.secondsPerUnit);
+      datePresets.push({ label, range: [total - span, total] });
     }
   }
-  const allBtn = controls.append("button").attr("type", "button").classed("fobi-btn", true)
-    .attr("title", "Show full timeline (Home / 0)").text("All");
 
-  const modeGroup = controls.append("div").classed("fobi-zoom-mode", true)
-    .attr("role", "group").attr("aria-label", "Drag mode");
-  const modeZoomBtn = modeGroup.append("button").attr("type", "button").classed("fobi-btn", true)
-    .attr("aria-label", "Box zoom drag mode")
-    .attr("title", "Box zoom (drag). Shift+drag pans.");
-  const zoomIcon = modeZoomBtn.append("svg").attr("viewBox", "0 0 16 16").attr("aria-hidden", "true");
-  zoomIcon.append("circle").attr("cx", 6.5).attr("cy", 6.5).attr("r", 3.5);
-  zoomIcon.append("line").attr("x1", 9.2).attr("y1", 9.2).attr("x2", 13).attr("y2", 13);
-  const modePanBtn = modeGroup.append("button").attr("type", "button").classed("fobi-btn", true)
-    .attr("aria-label", "Pan drag mode")
-    .attr("title", "Pan (drag)");
-  modePanBtn.append("svg").attr("viewBox", "0 0 16 16").attr("aria-hidden", "true")
-    .append("path").attr("d", "M6 2.5a1 1 0 0 1 2 0V7h1a1 1 0 0 1 1 1v1h1a1 1 0 0 1 1 1l-1 2.5a3 3 0 0 1-2.8 2H7a3 3 0 0 1-2.4-1.2L3 11a1 1 0 0 1 1.5-1.3L5 10V5a1 1 0 0 1 1-1z");
-
-  const syncModeButtons = (mode: DragMode) => {
-    if (disposed) return;
-    modeZoomBtn.attr("aria-pressed", String(mode === "zoom")).classed("active", mode === "zoom");
-    modePanBtn.attr("aria-pressed", String(mode === "pan")).classed("active", mode === "pan");
-  };
-  syncModeButtons(options.getDragMode());
-  modeZoomBtn.on("click", () => {
-    if (disposed) return;
-    options.setDragMode("zoom");
-    syncModeButtons("zoom");
-  });
-  modePanBtn.on("click", () => {
-    if (disposed) return;
-    options.setDragMode("pan");
-    syncModeButtons("pan");
-  });
-
-  const rangeBtn = controls.append("button").attr("type", "button")
-    .classed("fobi-btn fobi-range-btn", true).attr("aria-expanded", "false")
-    .attr("title", "Edit exact start and span");
-
-  const popover = panel.append("div").classed("fobi-range-popover fobi-range-popover-inline", true)
-    .attr("role", "dialog").attr("aria-label", "Edit time range").style("display", "none");
-  const startLabel = popover.append("label").text(isCalendarDates ? "Start date " : `Start (${unit}) `);
-  const startInput = startLabel.append("input")
-    .attr("type", isCalendarDates ? "date" : "number")
-    .attr("step", isCalendarDates ? null : "any");
-  const lengthLabel = popover.append("label").text(`Span (${unit}) `);
-  const lengthInput = lengthLabel.append("input").attr("type", "number")
-    .attr("min", String(minSpan)).attr("step", "any");
-  const applyBtn = popover.append("button").attr("type", "button").classed("fobi-btn", true).text("Apply");
-  const closePopoverBtn = popover.append("button").attr("type", "button").classed("fobi-btn", true).text("Close");
-
-  let popoverOpen = false;
-  const setPopoverOpen = (open: boolean, restoreFocus = false) => {
-    if (disposed) return;
-    popoverOpen = open;
-    rangeBtn.attr("aria-expanded", String(open));
-    popover.style("display", open ? "flex" : "none");
-    if (open) {
-      syncPopoverFields();
-      startInput.node()?.focus();
-    } else if (restoreFocus) {
-      rangeBtn.node()?.focus();
-    }
-  };
-  rangeBtn.on("click", () => setPopoverOpen(!popoverOpen));
-  closePopoverBtn.on("click", () => setPopoverOpen(false, true));
-  popover.on("keydown", (event: KeyboardEvent) => {
-    if (event.key === "Escape") { event.stopPropagation(); setPopoverOpen(false, true); }
-  });
+  let current: TimeRange = initialTimePlotRange(range, total, interval, defaultRange);
+  const { backBtn, zoomOutBtn, zoomInBtn, defaultBtn, allBtn, rangeDialog } = createTimePlotToolbar(
+    toolbarHost,
+    panel,
+    {
+      unit,
+      minSpan,
+      isCalendarDates,
+      datePresets,
+      getDragMode: options.getDragMode,
+      setDragMode: options.setDragMode,
+      isDisposed: () => disposed,
+      onBack: () => stepBack(),
+      onZoomStep: (factor) => commitRange(stepZoomDomain(current, bounds, factor, minSpan, "linear", 0.5)),
+      onDefaultRange: () => commitRange(defaultRange),
+      onFullRange: () => commitRange(bounds),
+      onRangePreset: (presetRange) => commitRange(presetRange),
+      onRangeOpen: (dialog) => syncPopoverFields(dialog),
+      onRangeApply: (dialog) => applyFromPopover(dialog),
+    },
+  );
 
   const hint = panel.append("div").classed("fobi-zoom-hint fobi-zoom-hint-inline", true)
     .attr("role", "status").attr("aria-live", "polite").style("display", "none");
-
-  // Fill the available plot stage after toolbar chrome; 30px covers margins and the hover line.
-  const hostNode = panel.node();
-  const usedHeight = hostNode
-    ? Array.from(hostNode.children).reduce((total, child) => total + (child as HTMLElement).offsetHeight, 0)
-    : 0;
-  const availableHeight = hostNode?.clientHeight
-    ? hostNode.clientHeight - usedHeight - 30
-    : 0;
-  const height = Math.max(150 + sliderOffset, Math.floor(availableHeight));
-  const bottom = 33 + sliderOffset;
-  const plotHeight = height - bottom;
-  const yTickCount = plotHeight < 110 ? 3 : 4;
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
   const showHint = (message: string) => {
     if (disposed) return;
@@ -229,6 +297,17 @@ export function renderTimePlot(
       if (!disposed) hint.style("display", "none");
     }, 1800);
   };
+
+  // Fill the available plot stage after toolbar chrome; 30px covers margins and the hover line.
+  const hostNode = panel.node();
+  const usedHeight = hostNode
+    ? Array.from(hostNode.children).reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0)
+    : 0;
+  const availableHeight = hostNode?.clientHeight ? hostNode.clientHeight - usedHeight - 30 : 0;
+  const layout = computeTimePlotLayout(measuredWidth, availableHeight, showSlider);
+  const { width, height, left, plotWidth, plotHeight, sliderHeight, sliderOffset, xTickCount, yTickCount } = layout;
+
+  const highContrast = Boolean(panel.node()?.closest(".fobi-high-contrast"));
 
   const svgWrap = panel.append("div").classed("fobi-time-svg-wrap", true);
   // Explicit pixel height keeps the rendered SVG height equal to the measured plot budget.
@@ -270,9 +349,7 @@ export function renderTimePlot(
     .attr("stroke", "var(--fobi-selected, var(--fobi-accent, #2563eb))").attr("stroke-width", 2).style("display", "none") : null;
   const xAxis = plot.append("g").attr("transform", `translate(0,${plotHeight})`);
 
-  const wavePaths: d3.Selection<SVGPathElement, unknown, null, undefined>[] = [];
-  let waveY: d3.ScaleLinear<number, number> | null = null;
-
+  let [min, max] = yDomain;
   if (min === max) { min -= 1; max += 1; }
   const y = d3.scaleLinear().domain([min, max]).nice().range([plotHeight, 6]);
   svg.append("g").attr("transform", `translate(${left},0)`).call(d3.axisLeft(y).ticks(yTickCount).tickFormat(d3.format(".2~g")));
@@ -298,102 +375,43 @@ export function renderTimePlot(
 
   const hover = panel.append("div").classed("fobi-inspector-hover", true).style("visibility", "hidden")
     .text("\u00a0");
-  if (options.waves?.length || options.empty?.waves) {
-    const waves = panel.append("div").classed("fobi-inspector-waves", true);
-    waves.append("p").classed("fobi-inspector-legend", true)
-      .text("Individual family contributions · centered on zero, excluding trend and level");
-    const colors = d3.schemeTableau10;
-    const waveDashes = ["", "5,3", "2,3", "7,2,1,2", "1,2"];
-    const legend = waves.append("div").classed("fobi-inspector-legend", true);
-    const waveSvg = waves.append("svg").attr("width", "100%").attr("height", 100)
-      .attr("viewBox", `0 0 ${width} 100`)
-      .attr("role", "img").attr("aria-label", options.waves?.length
-        ? "Individual family wave contributions" : "Individual family waves unavailable until components are selected");
-    const wavePlot = waveSvg.append("g").attr("transform", `translate(${left},0)`);
-    const waveClip = wavePlot.append("svg").attr("width", plotWidth).attr("height", 85).style("overflow", "hidden");
-    let magnitude = 0;
-    for (const wave of options.waves ?? []) for (const v of wave.values) if (Number.isFinite(v)) magnitude = Math.max(magnitude, Math.abs(v));
-    waveY = d3.scaleLinear().domain([-(magnitude || 1), magnitude || 1]).nice().range([82, 3]);
-    waveSvg.append("g").attr("transform", `translate(${left},0)`).call(d3.axisLeft(waveY).ticks(plotHeight < 110 ? 2 : 3).tickFormat(d3.format(".2~g")));
-    waveClip.append("line").attr("x2", plotWidth).attr("y1", waveY(0)).attr("y2", waveY(0))
-      .attr("stroke", "var(--fobi-border, #94a3b8)").attr("stroke-dasharray", "3,3");
-    if (!options.waves?.length) {
-      legend.append("span").text("\u00a0");
-      waveSvg.append("text").attr("x", left + plotWidth / 2).attr("y", 46)
-        .attr("text-anchor", "middle").attr("dominant-baseline", "middle")
-        .attr("font-size", 11).attr("fill", "var(--fobi-muted, #475569)")
-        .text("Select components to show family waves");
-    } else for (const wave of options.waves) {
-      const color = highContrast ? "var(--fobi-text, #334155)" : colors[wave.id % colors.length];
-      const dash = waveDashes[wave.id % waveDashes.length];
-      legend.append("span").style("color", color).style("margin-right", "12px")
-        .text(highContrast ? `Family ${wave.id + 1}${dash ? ` · ${dash}` : " · solid"}` : `● Family ${wave.id + 1}`);
-      const path = waveClip.append("path").attr("fill", "none").attr("stroke", color).attr("stroke-width", 1.4);
-      if (highContrast && dash) path.attr("stroke-dasharray", dash);
-      wavePaths.push(path);
-    }
-  }
+  const { paths: wavePaths, scale: waveY } = renderTimePlotWaves(
+    panel,
+    options.waves,
+    Boolean(options.empty?.waves),
+    { width, left, plotWidth, plotHeight },
+    highContrast,
+  );
   const marker = plot.append("line").attr("y1", 0).attr("y2", plotHeight).attr("stroke", "var(--fobi-muted, #64748b)")
     .attr("stroke-dasharray", "3,2").style("display", "none").attr("pointer-events", "none");
   const overlay = plot.append("rect").classed("fobi-plot-overlay", true)
     .attr("width", plotWidth).attr("height", plotHeight).attr("fill", "transparent");
 
-  let current: TimeRange = range === undefined
-    ? defaultRange
-    : clampTimeRange(range?.[0] ?? 0, (range?.[1] ?? total) - (range?.[0] ?? 0), total, interval);
   let visibleScale = d3.scaleLinear().domain(current).range([0, plotWidth]);
-
-  const formatShortDate = (value: number): string | null => {
-    const date = timeDate(value, options.time);
-    if (!date) return null;
-    const showTime = (current[1] - current[0]) * (options.time.secondsPerUnit ?? 86400) < 86400 * 2;
-    return d3.utcFormat(showTime ? "%b %d %H:%M" : "%b %d, %Y")(date);
-  };
-
-  const syncPopoverFields = () => {
-    if (disposed) return;
-    if (isCalendarDates) {
-      const startDate = timeDate(current[0], options.time);
-      startInput.property("value", startDate ? startDate.toISOString().slice(0, 10) : "");
-    } else {
-      const precision = interval >= 1 && Number.isInteger(interval) ? 0 : 1;
-      const value = interval < 0.1 ? Number(current[0].toPrecision(4)) : Number(current[0].toFixed(precision));
-      startInput.property("value", String(value));
-    }
-    const span = current[1] - current[0];
-    const spanPrecision = interval >= 1 && Number.isInteger(interval) ? 0 : 1;
-    const formattedSpan = interval < 0.1 ? Number(span.toPrecision(4)) : Number(span.toFixed(spanPrecision));
-    lengthInput.property("value", String(formattedSpan));
-  };
-
   let sliderHandle: ZoomSliderHandle | null = null;
 
-  const paintView = (next: TimeRange) => {
+  const formatShortDate = (value: number): string | null =>
+    formatTimePlotDate(value, options.time, current);
+
+  const syncPopoverFields = (dialog: RangePopoverHandle): void => {
     if (disposed) return;
-    current = clampTimeRange(next[0], next[1] - next[0], total, interval);
-    const x = d3.scaleLinear().domain(current).range([0, plotWidth]);
-    visibleScale = x;
-    marker.style("display", "none");
-    hover.style("visibility", "hidden").text("\u00a0");
+    const values = formatTimePlotPopover(current, interval, options.time);
+    dialog.startInput.property("value", values.start);
+    dialog.spanInput.property("value", values.span);
+  };
 
-    const zoomedOut = stepZoomDomain(current, bounds, ZOOM_STEP_FACTOR, minSpan, "linear", 0.5);
-    const zoomedIn = stepZoomDomain(current, bounds, 1 / ZOOM_STEP_FACTOR, minSpan, "linear", 0.5);
-    backBtn.property("disabled", !options.history.canGoBack);
-    zoomOutBtn.property("disabled", isSameDomain(current, zoomedOut));
-    zoomInBtn.property("disabled", isSameDomain(current, zoomedIn));
-    defaultBtn.property("disabled", isSameDomain(current, defaultRange));
-    allBtn.property("disabled", isFullDomain(current, bounds, "linear"));
-    rangeBtn.text(formatZoomRange(current, unit, hasDates ? formatShortDate : undefined));
-    if (popoverOpen) syncPopoverFields();
+  const applyFromPopover = (dialog: RangePopoverHandle): void => {
+    const startText = String(dialog.startInput.property("value") || "");
+    const spanText = String(dialog.spanInput.property("value") || "");
+    commitRange(parseTimePlotPopoverRange(startText, spanText, current, options.time));
+  };
 
-    xAxis.call(d3.axisBottom(x).ticks(xTickCount).tickFormat((v) => {
-      const date = formatShortDate(Number(v));
-      return date ?? d3.format(".3~g")(Number(v));
-    }));
-
-    const first = Math.max(0, Math.floor(current[0] / interval) - 1);
-    const last = Math.min(series[0].length - 1, Math.ceil(current[1] / interval) + 1);
-    const stride = Math.max(1, Math.ceil((last - first + 1) / 500));
+  const paintSeries = (
+    x: d3.ScaleLinear<number, number>,
+    first: number,
+    last: number,
+    stride: number,
+  ): void => {
     if (options.residual) {
       const { reference: ref, rmse } = options.residual;
       if (band) {
@@ -421,40 +439,28 @@ export function renderTimePlot(
     if (waveY && options.waves?.length) {
       const scale = waveY;
       options.waves.forEach((wave, j) => {
-        const points: { i: number; v: number }[] = [];
-        for (let i = first; i <= last; i += stride) points.push({ i, v: wave.values[i] });
-        wavePaths[j].datum(points).attr("d", d3.line<typeof points[number]>()
+        const points = sampleTimeSeries(wave.values, first, last, stride);
+        wavePaths[j].datum(points).attr("d", d3.line<TimePlotPoint>()
           .defined((p) => Number.isFinite(p.v)).x((p) => x(p.i * interval)).y((p) => scale(p.v)));
       });
     }
     if (!empty) {
       series.forEach((values, s) => {
-        const points: { i: number; v: number }[] = [];
         // Retain extrema and gaps when reducing long timelines to screen-sized paths.
-        for (let from = first; from <= last; from += stride) {
-          let low = -1;
-          let high = -1;
-          for (let i = from; i <= Math.min(last, from + stride - 1); i++) {
-            if (!Number.isFinite(values[i])) { points.push({ i, v: NaN }); continue; }
-            if (low < 0 || values[i] < values[low]) low = i;
-            if (high < 0 || values[i] > values[high]) high = i;
-          }
-          for (const i of [...new Set([low, high])]) if (i >= 0) points.push({ i, v: values[i] });
-        }
-        points.sort((a, b) => a.i - b.i);
-        const line = d3.line<typeof points[number]>().defined((p) => Number.isFinite(p.v))
+        const points = downsampleTimeSeries(values, first, last, stride);
+        const line = d3.line<TimePlotPoint>().defined((p) => Number.isFinite(p.v))
           .x((p) => x(p.i * interval)).y((p) => y(p.v));
         paths[s].datum(points).attr("d", line);
         if (s === 1 && band && options.bandRmse !== null && !options.residual) {
           const spread = 2 * options.bandRmse;
-          const area = d3.area<typeof points[number]>().defined((p) => Number.isFinite(p.v))
+          const area = d3.area<TimePlotPoint>().defined((p) => Number.isFinite(p.v))
             .x((p) => x(p.i * interval)).y0((p) => y(p.v - spread)).y1((p) => y(p.v + spread));
           band.datum(points).attr("d", area);
         } else if (s === 1 && bandBounds.length && options.bandRmse !== null && !options.residual) {
           const spread = 2 * options.bandRmse;
           bandBounds.forEach((bound, i) => {
             const sign = i === 0 ? -1 : 1;
-            bound.datum(points).attr("d", d3.line<typeof points[number]>()
+            bound.datum(points).attr("d", d3.line<TimePlotPoint>()
               .defined((p) => Number.isFinite(p.v))
               .x((p) => x(p.i * interval)).y((p) => y(p.v + sign * spread)));
           });
@@ -472,6 +478,33 @@ export function renderTimePlot(
           [x(current[1]), y(trend.intercept + trend.slope * current[1])]]));
       }
     }
+  };
+
+  const paintView = (next: TimeRange) => {
+    if (disposed) return;
+    current = clampTimeRange(next[0], next[1] - next[0], total, interval);
+    const x = d3.scaleLinear().domain(current).range([0, plotWidth]);
+    visibleScale = x;
+    marker.style("display", "none");
+    hover.style("visibility", "hidden").text("\u00a0");
+
+    const zoomedOut = stepZoomDomain(current, bounds, ZOOM_STEP_FACTOR, minSpan, "linear", 0.5);
+    const zoomedIn = stepZoomDomain(current, bounds, 1 / ZOOM_STEP_FACTOR, minSpan, "linear", 0.5);
+    backBtn.property("disabled", !options.history.canGoBack);
+    zoomOutBtn.property("disabled", isSameDomain(current, zoomedOut));
+    zoomInBtn.property("disabled", isSameDomain(current, zoomedIn));
+    defaultBtn.property("disabled", isSameDomain(current, defaultRange));
+    allBtn.property("disabled", isFullDomain(current, bounds, "linear"));
+    rangeDialog.setText(formatZoomRange(current, unit, hasDates ? formatShortDate : undefined));
+    if (rangeDialog.isOpen) syncPopoverFields(rangeDialog);
+
+    xAxis.call(d3.axisBottom(x).ticks(xTickCount).tickFormat((v) => {
+      const date = formatShortDate(Number(v));
+      return date ?? d3.format(".3~g")(Number(v));
+    }));
+
+    const { first, last, stride } = timePlotWindow(series[0].length, current, interval);
+    paintSeries(x, first, last, stride);
     sliderHandle?.update(current);
     onRange(isFullDomain(current, bounds, "linear") ? null : [...current]);
   };
@@ -502,7 +535,7 @@ export function renderTimePlot(
     const surface = cssColor("--fobi-surface", "#ffffff");
     const muted = cssColor("--fobi-muted", "#64748b");
     const accent = cssColor("--fobi-accent", "#2563eb");
-    const selected = cssColor("--fobi-selected", accent);
+    const selectedColor = cssColor("--fobi-selected", accent);
     // Blend from the surface token so track, sparkline and selected range stay distinct in any palette.
     const tint = (color: string, weight: number) => d3.interpolateRgb(surface, color)(weight);
     sliderHandle = renderZoomSlider({
@@ -517,9 +550,9 @@ export function renderTimePlot(
         track: surface,
         trackBorder: cssColor("--fobi-text", "#334155"),
         thumb: surface,
-        thumbBorder: selected,
+        thumbBorder: selectedColor,
         thumbBorderWidth: 2,
-        handle: selected,
+        handle: selectedColor,
         sparkline: cssColor("--fobi-text", "#334155"),
         sparklineFill: "transparent",
       } : {
@@ -599,34 +632,6 @@ export function renderTimePlot(
       back: stepBack,
     });
   });
-
-  const applyFromPopover = () => {
-    const span = Number(lengthInput.property("value"));
-    const effectiveSpan = Number.isFinite(span) && span > 0 ? span : current[1] - current[0];
-    let startOffset = current[0];
-    if (isCalendarDates && options.time.origin && options.time.secondsPerUnit) {
-      const text = String(startInput.property("value") || "");
-      const parsed = new Date(`${text}T00:00:00Z`);
-      const origin = new Date(`${options.time.origin.slice(0, 10)}T00:00:00Z`);
-      if (Number.isFinite(parsed.getTime()) && Number.isFinite(origin.getTime())) {
-        startOffset = (parsed.getTime() - origin.getTime()) / (options.time.secondsPerUnit * 1000);
-      }
-    } else {
-      const numeric = Number(startInput.property("value"));
-      if (Number.isFinite(numeric)) startOffset = numeric;
-    }
-    commitRange([startOffset, startOffset + effectiveSpan]);
-    setPopoverOpen(false, true);
-  };
-  applyBtn.on("click", applyFromPopover);
-  startInput.on("keydown", (event: KeyboardEvent) => { if (event.key === "Enter") applyFromPopover(); });
-  lengthInput.on("keydown", (event: KeyboardEvent) => { if (event.key === "Enter") applyFromPopover(); });
-
-  backBtn.on("click", stepBack);
-  zoomOutBtn.on("click", () => commitRange(stepZoomDomain(current, bounds, ZOOM_STEP_FACTOR, minSpan, "linear", 0.5)));
-  zoomInBtn.on("click", () => commitRange(stepZoomDomain(current, bounds, 1 / ZOOM_STEP_FACTOR, minSpan, "linear", 0.5)));
-  defaultBtn.on("click", () => commitRange(defaultRange));
-  allBtn.on("click", () => commitRange(bounds));
 
   paintView(current);
 

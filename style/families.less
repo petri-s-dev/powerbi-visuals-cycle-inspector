@@ -1,0 +1,183 @@
+// Families table, row actions and overtone controls.
+.fobi-family-table {
+  position: absolute;
+  inset: 30px 8px 8px;
+  container-type: inline-size;
+  z-index: 6;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 10px;
+  background: var(--fobi-surface, #fff);
+  border: 1px solid var(--fobi-border, #94a3b8);
+  border-radius: 4px;
+  color: var(--fobi-text, #1e293b);
+  font-size: 12px;
+  user-select: text;
+
+  button, select {
+    font: inherit;
+    color: var(--fobi-text, #334155);
+    background: var(--fobi-surface, #fff);
+    border: 1px solid var(--fobi-border, #cbd5e1);
+    border-radius: 3px;
+    padding: 3px 6px;
+    cursor: pointer;
+  }
+  :focus-visible { outline: 2px solid var(--fobi-accent, #2563eb); outline-offset: 1px; }
+  .fobi-table { width: 100%; margin-top: 8px; table-layout: auto; white-space: nowrap; }
+  .fobi-table th { position: sticky; top: 0; background: var(--fobi-surface, #fff); }
+  .fobi-table th:nth-child(2),
+  .fobi-table th:nth-child(3),
+  .fobi-table th:nth-child(4),
+  .fobi-table tbody td:nth-child(2),
+  .fobi-table tbody td:nth-child(3),
+  .fobi-table tbody td:nth-child(4) {
+    text-align: right;
+    padding-left: 5px;
+    padding-right: 6px;
+  }
+  .fobi-table th:nth-child(3),
+  .fobi-table tbody td:nth-child(3) { padding-right: 8px; }
+  .fobi-table th:nth-child(4),
+  .fobi-table tbody td:nth-child(4) { padding-left: 8px; }
+  .fobi-table th:nth-child(n + 5),
+  .fobi-table tbody td:nth-child(n + 5) { text-align: center; vertical-align: middle; }
+  .fobi-family-hidden td { color: var(--fobi-muted, #64748b); }
+}
+.fobi-family-table-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.fobi-family-table-header { justify-content: space-between; }
+.fobi-family-table-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fobi-family-table {
+  left: auto;
+  width: 82%;
+  max-width: 600px;
+  min-width: 0;
+}
+.fobi-family-table-small { width: calc(100% - 16px); min-width: 0; }
+
+@container (max-width: 430px) {
+  .fobi-family-table .fobi-table th:nth-child(3),
+  .fobi-family-table .fobi-table tbody td:nth-child(3) { display: none; }
+}
+
+.fobi-family-table .fobi-table tbody tr:hover {
+  background: color-mix(in srgb, var(--fobi-muted, #64748b) 10%, var(--fobi-surface, #fff));
+}
+.fobi-family-table .fobi-table tbody tr:hover td {
+  box-shadow: inset 0 1px var(--fobi-grid, #cbd5e1), inset 0 -1px var(--fobi-grid, #cbd5e1);
+}
+.fobi-btn:disabled, .fobi-family-table button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.fobi-family-table .fobi-table .fobi-family-note {
+  cursor: default;
+  td {
+    white-space: normal;
+    font-size: 0.9em;
+    color: var(--fobi-muted, #475569);
+    padding-left: 4px;
+  }
+}
+.fobi-family-table .fobi-family-note-content {
+  display: block;
+  padding-left: 24px;
+}
+
+.fobi-family-table .fobi-table .fobi-overtone-row {
+  font-size: 0.9em;
+  color: var(--fobi-muted, #64748b);
+
+  td { padding-top: 2px; padding-bottom: 2px; }
+  td:first-child { padding-left: 34px; }
+}
+
+.fobi-family-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.fobi-family-label .fobi-family-name { font-weight: 600; }
+
+.fobi-family-table .fobi-family-label button.fobi-expand-button,
+.fobi-family-table button.fobi-icon-button,
+.fobi-family-table button.fobi-close-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  padding: 3px;
+}
+
+.fobi-family-table button.fobi-expand-button,
+.fobi-family-table button.fobi-icon-button {
+  width: 24px;
+  height: 24px;
+  color: var(--fobi-muted, #64748b);
+}
+.fobi-family-table button.fobi-expand-button {
+  border-radius: 50%;
+  font-size: 14px;
+  color: var(--fobi-text, #334155);
+}
+
+.fobi-family-table button.fobi-expand-button:hover,
+.fobi-family-table button.fobi-icon-button:hover,
+.fobi-family-table button.fobi-close-button:hover {
+  background: color-mix(in srgb, var(--fobi-muted, #64748b) 12%, var(--fobi-surface, #fff));
+}
+
+.fobi-family-table .fobi-icon-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.fobi-family-table .fobi-icon-button[aria-pressed="true"] { color: var(--fobi-accent, #2563eb); }
+.fobi-family-table .fobi-icon-button.fobi-inspect-button { color: var(--fobi-accent, #2563eb); }
+
+.fobi-family-table .fobi-overtone-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fobi-muted, #64748b) 12%, var(--fobi-surface, #fff));
+  color: var(--fobi-muted, #64748b);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.fobi-family-table .fobi-table .fobi-numeric-cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fobi-family-table button.fobi-close-button {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}

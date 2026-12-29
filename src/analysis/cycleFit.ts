@@ -40,11 +40,21 @@ export function fitCycles(values: number[], interval: number, frequencies: numbe
   // Center and scale time so the trend column remains well conditioned.
   const center = (values.length - 1) / 2;
   const scale = Math.max(1, center);
-  const columns: Float64Array[] = [Float64Array.from(slots, () => 1),
-    Float64Array.from(slots, (i) => (i - center) / scale)];
+  const count = slots.length;
+  const columns: Float64Array[] = [new Float64Array(count), new Float64Array(count)];
+  for (let pos = 0; pos < count; pos++) {
+    columns[0][pos] = 1;
+    columns[1][pos] = (slots[pos] - center) / scale;
+  }
   for (const f of cycles) {
-    columns.push(Float64Array.from(slots, (i) => Math.cos(2 * Math.PI * ((f * i) % 1))));
-    columns.push(Float64Array.from(slots, (i) => Math.sin(2 * Math.PI * ((f * i) % 1))));
+    const cosine = new Float64Array(count);
+    const sine = new Float64Array(count);
+    for (let pos = 0; pos < count; pos++) {
+      const angle = 2 * Math.PI * ((f * slots[pos]) % 1);
+      cosine[pos] = Math.cos(angle);
+      sine[pos] = Math.sin(angle);
+    }
+    columns.push(cosine, sine);
   }
   const dot = (a: Float64Array, b: Float64Array) => {
     let sum = 0;
@@ -56,7 +66,7 @@ export function fitCycles(values: number[], interval: number, frequencies: numbe
   let smallest = Infinity;
   let largest = 0;
   for (let j = 0; j < p; j++) {
-    const v = columns[j];
+    const v = new Float64Array(columns[j]);
     for (let pass = 0; pass < 2; pass++) for (let k = 0; k < j; k++) {
       const projection = dot(q[k], v);
       r[k][j] += projection;
@@ -93,20 +103,20 @@ export function fitCycles(values: number[], interval: number, frequencies: numbe
   // Compare the full fit with the intercept-and-trend projection from QR.
   const trendProjection = [dot(q[0], y), dot(q[1], y)];
   let sse = 0, variance = 0, trendSse = 0;
-  for (const i of slots) {
+  for (let pos = 0; pos < count; pos++) {
+    const i = slots[pos];
     let wave = 0;
-    for (const c of components) {
-      const angle = 2 * Math.PI * ((c.frequency * interval * i) % 1);
-      wave += c.cosine * Math.cos(angle) + c.sine * Math.sin(angle);
+    for (let j = 0; j < components.length; j++) {
+      const c = components[j];
+      wave += c.cosine * columns[2 + 2 * j][pos] + c.sine * columns[3 + 2 * j][pos];
     }
+    const value = y[pos];
     fitted[i] = intercept + slopePerSlot * i + wave;
-    residual[i] = values[i] - wave;
-    sse += (values[i] - fitted[i]) ** 2;
-    variance += (values[i] - mean) ** 2;
-  }
-  for (let j = 0; j < y.length; j++) {
-    const error = y[j] - trendProjection[0] * q[0][j] - trendProjection[1] * q[1][j];
-    trendSse += error * error;
+    residual[i] = value - wave;
+    sse += (value - fitted[i]) ** 2;
+    variance += (value - mean) ** 2;
+    const trendError = value - trendProjection[0] * q[0][pos] - trendProjection[1] * q[1][pos];
+    trendSse += trendError * trendError;
   }
   if (!Number.isFinite(sse) || !Number.isFinite(variance) || !Number.isFinite(trendSse)) return fail("Fit quality exceeded the numeric range.");
   return { ok: true, components, intercept, slope: slopePerSlot / interval, fitted, residual,

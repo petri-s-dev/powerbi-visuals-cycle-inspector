@@ -3,7 +3,7 @@ import * as d3 from "d3";
 import { SpectrumBin } from "../analysis/fourier";
 import { TimeModel } from "../analysis/timeModel";
 import { FamilyView, isLobeVisible } from "./spectrumFamilies";
-import { makePowerScale, decibelTicks, PowerMode } from "./powerScale";
+import { makePowerScale } from "./powerScale";
 import { DragMode, SparklinePoint, ZoomDomain, ZoomScaleMode, isFullDomain } from "../ui/zoomHistory";
 import {
   PlotZoomHandle,
@@ -17,33 +17,26 @@ import { removeD3Listeners } from "../ui/domLifecycle";
 import {
   ThemeColors,
   applyThemeColors,
-  resolveThemeColors,
-  computeBarWidth,
   buildTooltipItems,
   axisTickCounts,
   renderAxesAndLegend,
 } from "./chartHelpers";
+import {
+  ChartMargin,
+  PeakMarkerConfig,
+  SpectrumDisplayConfig,
+  computeChartGeometry,
+  normalizeBins,
+  resolveChartDomain,
+  resolveChartPower,
+  resolveMarkerOptions,
+} from "./chartModel";
+import { ChartMarksHandle, renderChartMarks } from "./chartMarks";
 
 import IVisualHost = powerbi.extensibility.visual.IVisualHost;
 import IColorPalette = powerbi.extensibility.IColorPalette;
 
-export interface SpectrumDisplayConfig {
-  minPeriod: { value: number };
-  maxPeriod: { value: number };
-  maxPower?: { value: number };
-  logXAxis?: { value: boolean };
-  normalizePower?: { value: boolean };
-  powerScale?: { value: { value: string | number } };
-  focusDominant?: { value: boolean };
-  zoomSlider?: { value: boolean };
-  colorHarmonics: { value: boolean };
-}
-
-export interface PeakMarkerConfig {
-  show?: { value: boolean };
-  lift?: { value: number };
-  size?: { value: number };
-}
+export type { PeakMarkerConfig, SpectrumDisplayConfig } from "./chartModel";
 
 export interface RenderContext {
   time: TimeModel;
@@ -67,6 +60,49 @@ export interface ChartZoomCallbacks {
   onPanStep: (fraction: number) => void;
   onReset: () => void;
   onBack: () => void;
+}
+
+interface HoverBinding {
+  bins: SpectrumBin[];
+  secondaryBins: SpectrumBin[];
+  owners: (SpectrumBin | null)[];
+  xScale: d3.ScaleContinuousNumeric<number, number>;
+  hoverableIndices: number[];
+  hasSecondary: boolean;
+  secondaryName: string;
+  isNormalized: boolean;
+  time: TimeModel;
+  colorHarmonics: boolean;
+  marks: ChartMarksHandle;
+}
+
+interface InteractionState {
+  margin: ChartMargin;
+  innerW: number;
+  innerH: number;
+  bounds: ZoomDomain;
+  scaleMode: ZoomScaleMode;
+  minSpan: number;
+  familyInteractive: boolean;
+  preserve: boolean;
+}
+
+interface SliderState {
+  showSlider: boolean;
+  marginLeft: number;
+  marginTop: number;
+  innerW: number;
+  innerH: number;
+  sliderHeight: number;
+  bounds: ZoomDomain;
+  currentDomain: ZoomDomain;
+  scaleMode: ZoomScaleMode;
+  minSpan: number;
+  bins: SpectrumBin[];
+  shown: (index: number) => boolean;
+  theme: ThemeColors;
+  colorHarmonics: boolean;
+  preserve: boolean;
 }
 
 export class ChartRenderer {
@@ -231,42 +267,28 @@ export class ChartRenderer {
     const familyInteractive = Boolean(familyView?.index.families.length);
     const isNormalized = Boolean(settings.normalizePower?.value) && !ctx.comparisonSameScale;
 
-    const bins = this.prepareBins(ctx.bins, isNormalized);
-    const secondaryBins = this.prepareBins(ctx.secondaryBins, isNormalized);
+    const bins = normalizeBins(ctx.bins, isNormalized);
+    const secondaryBins = normalizeBins(ctx.secondaryBins, isNormalized);
     const hasSecondary = secondaryBins.length > 0;
 
-    const showSlider = settings.zoomSlider?.value !== false && height >= 120 && bins.length > 1;
-    const sliderHeight = height < 190 ? 14 : 20;
-    const sliderOffset = showSlider ? sliderHeight + 8 : 0;
+    const geometry = computeChartGeometry(
+      width,
+      height,
+      hasSecondary,
+      bins.length,
+      settings.zoomSlider?.value !== false,
+    );
+    const { showSlider, sliderHeight, margin, innerW, innerH } = geometry;
 
     this.svg
       .attr("width", width)
       .attr("height", height)
       .style("background-color", theme.background);
 
-    // Adapt axis gutters to measured SVG width so fixed margins never overrun narrow canvases.
-    const margin = {
-      top: hasSecondary ? 30 : 18,
-      right: hasSecondary ? (width < 260 ? 30 : width < 380 ? 42 : 56) : (width < 260 ? 10 : 20),
-      bottom: (height < 180 ? 36 : 44) + sliderOffset,
-      left: width < 200 ? 30 : width < 320 ? 42 : 56,
-    };
-    const innerW = Math.max(1, width - margin.left - margin.right);
-    const innerH = Math.max(25, height - margin.top - margin.bottom);
     const yTickCount = axisTickCounts(innerW, innerH).y;
+    const domain = resolveChartDomain(time, settings, zoomDomain, familyView);
+    const { bounds, xMin, xMax, currentDomain, useLogX, scaleMode, minSpan } = domain;
 
-    const baseMin = Math.max(2, settings.minPeriod.value || 2) * time.interval;
-    const baseMax = Math.max(baseMin / time.interval + 1, settings.maxPeriod.value || 90) * time.interval;
-    const bounds: ZoomDomain = [baseMin, baseMax];
-    const domain = zoomDomain ?? familyView?.domain;
-    const xMin = domain ? domain[0] : baseMin;
-    const xMax = domain ? domain[1] : baseMax;
-    const currentDomain: ZoomDomain = [xMin, xMax];
-    const useLogX = Boolean(settings.logXAxis?.value);
-    const scaleMode: ZoomScaleMode = useLogX ? "log" : "linear";
-    const minSpan = Math.max(time.interval, (baseMax - baseMin) / 200);
-
-    let hoverableIndices: number[] = [];
     this.svg.attr("aria-label", "Spectrum chart. Drag to zoom, Shift+drag to pan, Ctrl+scroll to zoom, click a family to inspect its cycles, +/- to zoom.")
       .on("keydown.select", (event: KeyboardEvent) => {
         if (this.disposed || this.emptyState) return;
@@ -302,186 +324,47 @@ export class ChartRenderer {
     const owners = familyView?.index.owners ?? [];
     this.ownersRef = owners;
     const shown = (i: number) => !familyView || isLobeVisible(owners[i] ?? null, familyView);
-    const visibleBins = bins.filter((b, i) => shown(i) && b.period >= xMin && b.period <= xMax);
-    const autoMax = d3.max(visibleBins, (d) => d.power) ?? 1;
-    const cap = !isNormalized ? (settings.maxPower?.value ?? 0) : 0;
-    const settingMode = settings.powerScale?.value?.value;
-    const mode: PowerMode = settingMode === "log" || settingMode === "linear" ? settingMode : "sqrt";
-    const comparisonMax = ctx.comparisonSameScale
-      ? d3.max(secondaryBins.filter((b) => b.period >= xMin && b.period <= xMax), (b) => b.power) ?? 0 : 0;
-    const reference = Math.max(ctx.comparisonSameScale ? Math.max(autoMax, comparisonMax)
-      : mode !== "log" && isNormalized ? 105 / 1.15
-      : cap > 0 && mode !== "log" ? cap / 1.15 : autoMax, 1e-300);
-    const yScale = makePowerScale(mode, reference, innerH);
-    const yMax = yScale.domain()[1];
-    hoverableIndices = bins.map((_, i) => i)
-      .filter((i) => shown(i) && bins[i].period >= xMin && bins[i].period <= xMax);
-
-    const visibleSec = secondaryBins.filter(
-      (b) => b.period >= xMin && b.period <= xMax,
-    );
-    const secMax =
-      d3.max(
-        visibleSec.length > 0 ? visibleSec : secondaryBins,
-        (d) => d.power,
-      ) ?? 1;
-    const rightReference = Math.max(isNormalized && mode !== "log" ? 105 / 1.15 : secMax, 1e-300);
-    const yScaleRight = ctx.comparisonSameScale ? yScale : makePowerScale(mode, rightReference, innerH);
-
-    const getColor = (bin: SpectrumBin): string => bin.harmonicGroup >= 0
-      ? this.familyColor(bin.harmonicGroup, settings.colorHarmonics.value)
-      : bin.isPeak ? this.familyColor(-1, false) : theme.neutralBar;
-
-    g.append("g")
-      .classed("fobi-grid", true)
-      .call(
-        d3
-          .axisLeft(yScale)
-          .ticks(yTickCount)
-          .tickValues(mode === "log" ? decibelTicks(reference) : null)
-          .tickSize(-innerW)
-          .tickFormat(() => ""),
-      );
-
-    const plotArea = g.append("g").attr("clip-path", "url(#fobi-plot-clip)");
-    const familyHoverBand = plotArea.append("rect").classed("fobi-family-hover-band", true)
-      .attr("pointer-events", "none").attr("fill", "none").style("display", "none");
-    const barOpacity = (bin: SpectrumBin, i: number) => !shown(i) ? 0
-      : theme.highContrast ? 1 : bin.isPeak ? 0.85 : theme.dark && owners[i] ? 0.14 : 0.45;
-    const bars = plotArea
-      .selectAll(".fobi-bar")
-      .data(bins)
-      .enter()
-      .append("rect")
-      .classed("fobi-bar", true)
-      .attr(
-        "x",
-        (d, i) =>
-          xScale(d.period) - computeBarWidth(bins, i, xScale, innerW) / 2,
-      )
-      .attr("y", (d) => yScale(d.power))
-      .attr("width", (d, i) => computeBarWidth(bins, i, xScale, innerW))
-      .attr("height", (d) => Math.max(0, innerH - yScale(d.power)))
-      .attr("stroke", theme.highContrast ? theme.axisText : "none")
-      .attr("stroke-width", theme.highContrast ? 2 : 0)
-      .attr("fill-opacity", (d, i) => barOpacity(d, i))
-      .attr("fill", (d, i) => theme.highContrast ? theme.background
-        : owners[i] ? this.familyColor(owners[i]!.harmonicGroup, settings.colorHarmonics.value) : getColor(d));
-
-    const lineFn = d3
-      .line<SpectrumBin>()
-      .defined((_, i) => shown(i))
-      .x((d) => xScale(d.period))
-      .y((d) => yScale(d.power))
-      .curve(d3.curveMonotoneX);
-    plotArea
-      .append("path")
-      .datum(bins)
-      .classed("fobi-spectrum-line", true)
-      .attr("fill", "none")
-      .attr("stroke", theme.primaryLine)
-      .attr("stroke-width", 1.5)
-      .style("opacity", theme.highContrast ? 1 : 0.75)
-      .attr("d", lineFn);
-
-    if (hasSecondary) {
-      const secLineFn = d3
-        .line<SpectrumBin>()
-        .x((d) => xScale(d.period))
-        .y((d) => yScaleRight(d.power))
-        .curve(d3.curveMonotoneX);
-      plotArea
-        .append("path")
-        .datum(secondaryBins)
-        .attr("fill", "none")
-        .attr("stroke", theme.secondaryLine)
-          .attr("stroke-width", theme.highContrast ? 3 : 2)
-          .attr("stroke-dasharray", "5,3")
-        .attr("d", secLineFn);
-    }
-
-    const peaks = bins.filter(
-      (b, i) =>
-        shown(i) &&
-        b.isPeak &&
-        b.period >= xMin &&
-        b.period <= xMax &&
-        b.power <= yMax,
-    );
-    const markerShow = ctx.markers?.show?.value !== false;
-    const rawLift = Number(ctx.markers?.lift?.value ?? 4);
-    const markerLift = Number.isFinite(rawLift) ? Math.max(0, Math.min(24, rawLift)) : 4;
-    const rawSize = Number(ctx.markers?.size?.value ?? 9);
-    const markerSize = Number.isFinite(rawSize) ? Math.max(4, Math.min(16, rawSize)) : 9;
-    const markerArea = Math.PI * markerSize * markerSize / 4;
-    const familyMarkerTypes: d3.SymbolType[] = [
-      d3.symbolCircle, d3.symbolTriangle, d3.symbolSquare,
-      d3.symbolDiamond, d3.symbolCross, d3.symbolStar,
-    ];
-    plotArea
-      .selectAll(".fobi-peak-dot")
-      .data(markerShow ? peaks : [])
-      .enter()
-      .append("path")
-      .classed("fobi-peak-dot", true)
-      .attr("transform", (d) => `translate(${xScale(d.period)},${yScale(d.power) - markerLift})`)
-      .attr("d", (d) => d3.symbol()
-        .type(theme.highContrast && d.harmonicGroup >= 0
-          ? familyMarkerTypes[d.harmonicGroup % familyMarkerTypes.length]
-          : d.harmonicOrder && d.harmonicOrder > 1 ? d3.symbolDiamond : d3.symbolCircle)
-        .size(markerArea * (d.harmonicOrder && d.harmonicOrder > 1 ? 1.1875 : 1))())
-      .attr("fill", theme.highContrast ? theme.background : (d) => getColor(d))
-      .attr("stroke", theme.highContrast ? theme.axisText : "#ffffff")
-      .attr("stroke-width", theme.highContrast ? 2 : 1.5);
-
-    const zoomFactor = Math.max(1, (bounds[1] - bounds[0]) / (xMax - xMin));
-    const labelLimit = Math.min(6, 2 + Math.floor(Math.log2(zoomFactor)));
-    const topPeaks = [...peaks].sort((a, b) => b.power - a.power).slice(0, labelLimit);
-    const labelObstacles = topPeaks.map((bin) => {
-      const index = bins.indexOf(bin);
-      return {
-        bin,
-        left: xScale(bin.period) - computeBarWidth(bins, index, xScale, innerW) / 2,
-        right: xScale(bin.period) + computeBarWidth(bins, index, xScale, innerW) / 2,
-        top: Math.max(0, yScale(bin.power)),
-        bottom: innerH,
-      };
+    const power = resolveChartPower({
+      bins,
+      secondaryBins,
+      shown,
+      xMin,
+      xMax,
+      isNormalized,
+      settings,
+      comparisonSameScale: Boolean(ctx.comparisonSameScale),
     });
-    const placedLabels: Array<{ left: number; right: number; top: number; bottom: number }> = [];
-    for (const bin of topPeaks) {
-      const text = `${d3.format(".3~g")(bin.period)} ${time.label}`;
-      const label = plotArea.append("text").datum(bin).classed("fobi-peak-label", true)
-        .attr("text-anchor", "middle").attr("fill", theme.axisText).text(text);
-      const node = label.node();
-      const labelWidth = Math.max(16, node?.getComputedTextLength?.() || text.length * 6.5);
-      const desiredX = xScale(bin.period);
-      const desiredY = yScale(bin.power) - 8 - (markerShow ? markerLift : 0);
-      let placement: { x: number; y: number; left: number; right: number; top: number; bottom: number } | null = null;
-      for (const offsetX of [0, 14, -14, 28, -28, 42, -42]) {
-        const x = Math.max(labelWidth / 2 + 4, Math.min(innerW - labelWidth / 2 - 4, desiredX + offsetX));
-        for (const offsetY of [0, -14, -28, 14, 28, -42]) {
-          const y = Math.max(12, Math.min(innerH - 3, desiredY + offsetY));
-          const box = { left: x - labelWidth / 2 - 3, right: x + labelWidth / 2 + 3, top: y - 12, bottom: y + 3 };
-          const overlapsLabel = placedLabels.some((placed) =>
-            box.left < placed.right && box.right > placed.left && box.top < placed.bottom && box.bottom > placed.top);
-          const overlapsTallerPeak = labelObstacles.some((obstacle) => obstacle.bin !== bin
-            && obstacle.bin.power > bin.power
-            && box.left < obstacle.right && box.right > obstacle.left
-            && box.top < obstacle.bottom && box.bottom > obstacle.top);
-          if (!overlapsLabel && !overlapsTallerPeak) {
-            placement = { x, y, ...box };
-            break;
-          }
-        }
-        if (placement) break;
-      }
-      if (!placement) {
-        label.remove();
-        continue;
-      }
-      label.attr("x", placement.x).attr("y", placement.y);
-      placedLabels.push(placement);
-    }
+    const yScale = makePowerScale(power.mode, power.reference, innerH);
+    const yScaleRight = ctx.comparisonSameScale
+      ? yScale
+      : makePowerScale(power.mode, power.rightReference, innerH);
+    const markerOptions = resolveMarkerOptions(ctx.markers);
+
+    const marks = renderChartMarks({
+      group: g,
+      bins,
+      secondaryBins,
+      owners,
+      shown,
+      xScale,
+      yScale,
+      yScaleRight,
+      innerW,
+      innerH,
+      xMin,
+      xMax,
+      bounds,
+      peaks: power.peaks,
+      time,
+      theme,
+      colorHarmonics: settings.colorHarmonics.value,
+      familyColor: (id, enabled) => this.familyColor(id, enabled),
+      markers: markerOptions,
+      hasSecondary,
+      yTickCount,
+      powerMode: power.mode,
+      reference: power.reference,
+    });
 
     renderAxesAndLegend(
       g,
@@ -497,86 +380,78 @@ export class ChartRenderer {
       primaryName,
       hasSecondary ? secondaryName : "",
       theme,
-      mode,
+      power.mode,
       time.label,
-      reference,
-      ctx.comparisonSameScale ? reference : rightReference,
+      power.reference,
+      ctx.comparisonSameScale ? power.reference : power.rightReference,
       margin.left,
       margin.right,
     );
 
-    const hoverHighlight = plotArea.append("rect").classed("fobi-bin-hover", true)
-      .attr("pointer-events", "none").attr("fill", "none")
-      .attr("stroke", theme.axisText).attr("stroke-width", 1)
-      .style("display", "none");
-    const showBinHighlight = (index: number | null) => {
-      if (index === null || !bins[index] || !shown(index) || bins[index].period < xMin || bins[index].period > xMax) {
-        hoverHighlight.style("display", "none");
-        return;
-      }
-      const bin = bins[index];
-      const barWidth = computeBarWidth(bins, index, xScale, innerW);
-      const top = Math.min(innerH, Math.max(0, yScale(bin.power)));
-      hoverHighlight.attr("x", xScale(bin.period) - barWidth / 2).attr("y", top)
-        .attr("width", Math.max(1, barWidth)).attr("height", Math.max(1, innerH - top)).style("display", null);
-    };
-    let hoveredFamily: number | null = null;
-    const highlightFamily = (familyId: number | null) => {
-      if (hoveredFamily === familyId) return;
-      hoveredFamily = familyId;
-      if (familyId === null) {
-        familyHoverBand.style("display", "none");
-        bars.attr("fill-opacity", (d, i) => barOpacity(d, i));
-        return;
-      }
-      let left = Infinity;
-      let right = -Infinity;
-      for (let i = 0; i < bins.length; i++) {
-        const bin = bins[i];
-        if (!shown(i) || owners[i]?.harmonicGroup !== familyId) continue;
-        if (bin.period < xMin || bin.period > xMax) continue;
-        const center = xScale(bin.period);
-        const half = computeBarWidth(bins, i, xScale, innerW) / 2;
-        left = Math.min(left, center - half);
-        right = Math.max(right, center + half);
-      }
-      if (!Number.isFinite(left) || !Number.isFinite(right)) {
-        familyHoverBand.style("display", "none");
-        bars.attr("fill-opacity", (d, i) => barOpacity(d, i));
-        return;
-      }
-      const bandLeft = Math.max(0, left - 2);
-      const bandRight = Math.min(innerW, right + 2);
-      const color = this.familyColor(familyId, settings.colorHarmonics.value);
-      familyHoverBand
-        .attr("x", bandLeft)
-        .attr("y", 0)
-        .attr("width", Math.max(1, bandRight - bandLeft))
-        .attr("height", innerH)
-        .attr("fill", theme.highContrast ? "none" : color)
-        .attr("fill-opacity", theme.highContrast ? 0 : 0.14)
-        .attr("stroke", theme.highContrast ? theme.crosshair : color)
-        .attr("stroke-width", theme.highContrast ? 2 : 1.5)
-        .attr("stroke-dasharray", theme.highContrast ? "5,3" : null)
-        .style("display", null);
-      bars.attr("fill-opacity", (d, i) => !shown(i) ? 0
-        : owners[i]?.harmonicGroup === familyId ? 1 : barOpacity(d, i));
-    };
-    const crosshair = plotArea
-      .append("line")
-      .attr("y1", 0)
-      .attr("y2", innerH)
-      .attr("stroke", theme.crosshair)
-      .attr("stroke-width", 1)
-      .attr("stroke-dasharray", "3,3")
-      .style("display", "none")
-      .style("pointer-events", "none");
+    this.currentDomainRef = currentDomain;
+    this.invertXRef = (px) => xScale.invert(px);
+    this.bindHover({
+      bins,
+      secondaryBins,
+      owners,
+      xScale,
+      hoverableIndices: power.hoverableIndices,
+      hasSecondary,
+      secondaryName,
+      isNormalized,
+      time,
+      colorHarmonics: settings.colorHarmonics.value,
+      marks,
+    });
 
+    this.updateInteractions({
+      margin,
+      innerW,
+      innerH,
+      bounds,
+      scaleMode,
+      minSpan,
+      familyInteractive,
+      preserve: preserveSlider,
+    });
+
+    this.renderSlider({
+      showSlider,
+      marginLeft: margin.left,
+      marginTop: margin.top,
+      innerW,
+      innerH,
+      sliderHeight,
+      bounds,
+      currentDomain,
+      scaleMode,
+      minSpan,
+      bins,
+      shown,
+      theme,
+      colorHarmonics: settings.colorHarmonics.value,
+      preserve: preserveSlider,
+    });
+  }
+
+  /** Bind pointer-driven bin/family highlighting and tooltip feedback to the current marks. */
+  private bindHover(binding: HoverBinding): void {
+    const {
+      bins,
+      secondaryBins,
+      owners,
+      xScale,
+      hoverableIndices,
+      hasSecondary,
+      secondaryName,
+      isNormalized,
+      time,
+      colorHarmonics,
+      marks,
+    } = binding;
     const hoverIndices = hoverableIndices;
     const bisector = d3.bisector<SpectrumBin, number>((d) => d.period).center;
     const hoverBins = hoverIndices.map((i) => bins[i]);
-    this.currentDomainRef = currentDomain;
-    this.invertXRef = (px) => xScale.invert(px);
     this.snappedIndexRef = (event: MouseEvent): number | null => {
       if (!hoverBins.length) return null;
       const [px] = d3.pointer(event);
@@ -588,20 +463,19 @@ export class ChartRenderer {
       const index = this.snappedIndexRef(event);
       const familyId = index === null ? null : owners[index]?.harmonicGroup ?? null;
       const hoveredFamilyId = familyId !== null && familyId >= 0 ? familyId : null;
-      highlightFamily(hoveredFamilyId);
-      showBinHighlight(hoveredFamilyId === null ? index : null);
+      marks.highlightFamily(hoveredFamilyId);
+      marks.showBinHighlight(hoveredFamilyId === null ? index : null);
       const nearest = index === null ? undefined : bins[index];
       if (!nearest) {
-        crosshair.style("display", "none");
+        marks.hideCrosshair();
         return;
       }
-      const snapX = xScale(nearest.period);
-      crosshair.attr("x1", snapX).attr("x2", snapX).style("display", "block");
+      marks.showCrosshair(nearest.period);
       const secNearest = hasSecondary
         ? secondaryBins[bisector(secondaryBins, xScale.invert(d3.pointer(event)[0]))]
         : undefined;
       const family = hoveredFamilyId !== null
-        ? { id: hoveredFamilyId, color: this.familyColor(hoveredFamilyId, settings.colorHarmonics.value) }
+        ? { id: hoveredFamilyId, color: this.familyColor(hoveredFamilyId, colorHarmonics) }
         : undefined;
       this.host.tooltipService.show({
         dataItems: buildTooltipItems(
@@ -623,18 +497,22 @@ export class ChartRenderer {
     this.clearHoverRef = (event?: PointerEvent) => {
       const isTouchEvent = event?.pointerType === "touch" || lastTooltipTouch;
       lastTooltipTouch = false;
-      highlightFamily(null);
-      showBinHighlight(null);
-      crosshair.style("display", "none");
+      marks.highlightFamily(null);
+      marks.showBinHighlight(null);
+      marks.hideCrosshair();
       this.host.tooltipService.hide({
         immediately: true,
         isTouchEvent,
       });
     };
+  }
 
+  /** Rebuild the transparent plot overlay only when its geometry or zoom contract changes. */
+  private updateInteractions(state: InteractionState): void {
+    const { margin, innerW, innerH, bounds, scaleMode, minSpan, familyInteractive, preserve } = state;
     const nextInteractionSig = JSON.stringify([margin.left, margin.top, innerW, innerH, bounds, scaleMode, minSpan, familyInteractive]);
     this.interactionGroup.attr("transform", `translate(${margin.left},${margin.top})`);
-    if (!preserveSlider || !this.plotZoom || nextInteractionSig !== this.interactionSignature) {
+    if (!preserve || !this.plotZoom || nextInteractionSig !== this.interactionSignature) {
       this.clearInteractions();
       this.interactionSignature = nextInteractionSig;
       const overlay = this.interactionGroup
@@ -682,8 +560,27 @@ export class ChartRenderer {
         })
         .on("contextmenu.tooltip", () => this.clearHoverRef());
     }
+  }
 
-    // Render or update the persistent X-axis zoom slider below the axis title.
+  /** Render or update the persistent period zoom slider below the X-axis title. */
+  private renderSlider(state: SliderState): void {
+    const {
+      showSlider,
+      marginLeft,
+      marginTop,
+      innerW,
+      innerH,
+      sliderHeight,
+      bounds,
+      currentDomain,
+      scaleMode,
+      minSpan,
+      bins,
+      shown,
+      theme,
+      colorHarmonics,
+      preserve,
+    } = state;
     if (!showSlider) {
       this.sliderHandle?.dispose();
       this.sliderGroup.selectAll("*").remove();
@@ -692,14 +589,14 @@ export class ChartRenderer {
       return;
     }
 
-    const sliderY = margin.top + innerH + 42;
-    this.sliderGroup.attr("transform", `translate(${margin.left},${sliderY})`);
+    const sliderY = marginTop + innerH + 42;
+    this.sliderGroup.attr("transform", `translate(${marginLeft},${sliderY})`);
     const signature = JSON.stringify([
       innerW, sliderHeight, bounds, scaleMode, bins.length,
       bins[0]?.power, bins[bins.length - 1]?.power,
-      Boolean(settings.colorHarmonics.value),
+      colorHarmonics,
     ]);
-    if (preserveSlider && this.sliderHandle && signature === this.sliderSignature) {
+    if (preserve && this.sliderHandle && signature === this.sliderSignature) {
       this.sliderHandle.update(currentDomain);
     } else {
       this.sliderSignature = signature;
@@ -723,11 +620,5 @@ export class ChartRenderer {
         onCommit: (prev, next) => this.zoomCallbacks.onCommit(prev, next),
       });
     }
-  }
-
-  private prepareBins(bins: SpectrumBin[], normalize: boolean): SpectrumBin[] {
-    if (!normalize || bins.length === 0) return bins;
-    const maxP = d3.max(bins, (b) => b.power) || 1;
-    return bins.map((b) => ({ ...b, power: (b.power / maxP) * 100 }));
   }
 }

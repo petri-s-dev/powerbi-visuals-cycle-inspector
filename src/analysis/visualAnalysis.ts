@@ -6,7 +6,7 @@ import { computeUniformSpectrum } from "./fourier";
 import type { ProcessingOptions, SpectrumBin } from "./fourier";
 import type { PreparationPolicy, SeriesDiagnostics } from "./preparation";
 import type { VisualFormattingSettingsModel } from "../settings";
-import type { TimeModelView } from "../ui/timeModelSettings";
+import type { TimeModelView } from "./timeModelView";
 import { timeQuantity } from "./timeLabels";
 
 export type AnalysisResult =

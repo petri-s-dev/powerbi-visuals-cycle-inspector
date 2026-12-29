@@ -1,0 +1,80 @@
+// Settings buttons, panel shell and time-model control grid.
+.fobi-time-model-button,
+.fobi-math-button,
+.fobi-chart-button {
+  font-size: 11px;
+  padding: 2px 7px;
+  border: 1px solid var(--fobi-border, #cbd5e1);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fobi-text, #334155);
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    background: color-mix(in srgb, var(--fobi-accent, #2563eb) 10%, var(--fobi-surface, #fff));
+  }
+}
+
+.fobi-panel {
+  position: absolute;
+  inset: 30px 12px 8px;
+  z-index: 6;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--fobi-border, #94a3b8);
+  border-radius: 5px;
+  background: var(--fobi-surface, #ffffff);
+  color: var(--fobi-text, #1e293b);
+  font-size: 12px;
+  user-select: text;
+}
+
+.fobi-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 15px;
+}
+
+.fobi-time-model-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 12px 0;
+
+  > .fobi-time-model-control,
+  > label {
+    min-width: 0;
+    padding-bottom: 4px;
+  }
+
+  .fobi-time-model-error { grid-column: 1 / -1; }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  input,
+  select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    height: 28px;
+    margin: 0;
+    padding: 4px 6px;
+    border: 1px solid var(--fobi-border, #c8c6c4);
+    border-radius: 4px;
+    background: var(--fobi-surface, #fff);
+    color: var(--fobi-text, #334155);
+    font-family: "Segoe UI", sans-serif;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  select { cursor: pointer; }
+}
+

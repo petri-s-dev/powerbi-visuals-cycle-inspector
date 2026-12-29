@@ -1,0 +1,241 @@
+// Host high-contrast overrides and forced-colors rules.
+.fobi-high-contrast {
+  color-scheme: light;
+
+  button,
+  input,
+  select,
+  .fobi-inspector,
+  .fobi-family-table,
+  .fobi-panel,
+  .fobi-panel-section,
+  .fobi-diagnostic-card,
+  .fobi-range-popover,
+  .fobi-export-menu {
+    background-color: var(--fobi-surface);
+    color: var(--fobi-text);
+    border-color: var(--fobi-text);
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  .fobi-svg:focus-visible,
+  .fobi-time-svg-wrap svg:focus-visible {
+    outline-color: var(--fobi-selected);
+  }
+
+  button[aria-pressed="true"],
+  button.active {
+    background: var(--fobi-surface);
+    color: var(--fobi-selected);
+    border-color: var(--fobi-selected);
+  }
+
+  .fobi-bar {
+    fill: var(--fobi-surface);
+    stroke: var(--fobi-text);
+    stroke-width: 2px;
+  }
+
+  .fobi-profile-bar {
+    fill: var(--fobi-surface);
+    fill-opacity: 1;
+    stroke: var(--fobi-text);
+    stroke-width: 2px;
+  }
+
+  .fobi-profile-bar:hover,
+  .fobi-profile-bar:focus-visible {
+    fill: color-mix(in srgb, var(--fobi-text) 20%, var(--fobi-surface));
+    stroke: var(--fobi-selected);
+    outline: 2px solid var(--fobi-selected);
+  }
+
+  .fobi-peak-dot {
+    stroke: var(--fobi-text);
+    stroke-width: 2px;
+  }
+
+  .fobi-axis path.domain,
+  .fobi-axis line,
+  .fobi-grid line,
+  .fobi-svg .tick line {
+    stroke: var(--fobi-text);
+  }
+
+  .fobi-zoom-brush-box {
+    fill: var(--fobi-surface);
+    stroke: var(--fobi-text);
+  }
+
+  .fobi-zoom-brush-label {
+    fill: var(--fobi-text);
+    stroke: var(--fobi-surface);
+    stroke-opacity: 1;
+  }
+
+  .fobi-inspector-primary {
+    background: var(--fobi-surface) !important;
+    color: var(--fobi-text) !important;
+    border-color: var(--fobi-text) !important;
+  }
+
+  .fobi-inspector-level {
+    background: var(--fobi-surface);
+    color: var(--fobi-text);
+    border-color: var(--fobi-text);
+  }
+
+  .fobi-residual-details .fobi-residual-help summary,
+  .fobi-residual-details .fobi-residual-help p {
+    background: var(--fobi-surface);
+    color: var(--fobi-text);
+    border-color: var(--fobi-text);
+  }
+  .fobi-residual-details .fobi-residual-help summary:hover {
+    color: var(--fobi-selected);
+    border-color: var(--fobi-selected);
+  }
+
+  .fobi-inspector-views button[aria-pressed="true"],
+  .fobi-inspector-time-modes button[aria-pressed="true"],
+  .fobi-plot-toolbar .fobi-zoom-mode button[aria-pressed="true"],
+  .fobi-plot-toolbar .fobi-zoom-mode button.active {
+    background: var(--fobi-surface);
+    color: var(--fobi-selected);
+    border-color: transparent;
+    box-shadow: inset 0 0 0 2px var(--fobi-selected);
+  }
+
+  .fobi-zoom-slider-grip {
+    stroke: var(--fobi-surface);
+    stroke-width: 1.5px;
+  }
+
+  .fobi-inspector-summary,
+  .fobi-component-editor,
+  .fobi-inspector-footer,
+  .fobi-inspector-header,
+  .fobi-inspector-action-status,
+  .fobi-residual-banner {
+    background: var(--fobi-surface);
+    color: var(--fobi-text);
+    border: 1px solid var(--fobi-text);
+  }
+  .fobi-inspector-action-status.fobi-inspector-action-empty {
+    background: transparent;
+    border-color: transparent;
+  }
+  .fobi-inspector .fobi-profile-line,
+  .fobi-inspector .fobi-profile-mean,
+  .fobi-inspector .fobi-profile-whisker { stroke: var(--fobi-text); }
+  .fobi-inspector .fobi-profile-point {
+    fill: var(--fobi-surface);
+    stroke: var(--fobi-text);
+    stroke-width: 2px;
+  }
+  .fobi-inspector button.fobi-inspector-secondary-action {
+    color: var(--fobi-text);
+    border-color: var(--fobi-text);
+  }
+  .fobi-status-banner .fobi-analysis-notes > summary { color: var(--fobi-text); }
+  .fobi-diagnostic-card .fobi-diagnostic-warning { color: var(--fobi-text); }
+
+  .fobi-select-menu {
+    background-color: var(--fobi-surface);
+    color: var(--fobi-text);
+    border-color: var(--fobi-text);
+  }
+
+  .fobi-select-option[aria-selected="true"] {
+    background: var(--fobi-surface);
+    color: var(--fobi-selected);
+    border-color: var(--fobi-selected);
+  }
+
+  .fobi-select-option[data-active="true"] {
+    border-color: var(--fobi-selected);
+    outline: 2px solid var(--fobi-selected);
+  }
+
+  .fobi-select-option[aria-disabled="true"] {
+    color: var(--fobi-text);
+    font-style: italic;
+  }
+}
+
+.fobi-high-contrast.fobi-dark-theme { color-scheme: dark; }
+
+@media (forced-colors: active) {
+  .fobi-container {
+    color-scheme: light dark;
+
+    button,
+    input,
+    select,
+    .fobi-residual-help summary,
+    .fobi-residual-help p,
+    .fobi-inspector,
+    .fobi-component-editor,
+    .fobi-family-table,
+    .fobi-panel,
+    .fobi-range-popover,
+    .fobi-export-menu,
+    .fobi-select-menu {
+      border: 1px solid CanvasText;
+    }
+
+    .fobi-select-menu {
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    .fobi-select-option[aria-selected="true"],
+    .fobi-select-option[data-active="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
+    .fobi-select-option[aria-disabled="true"] {
+      color: GrayText;
+    }
+
+    .fobi-status-banner .fobi-analysis-notes {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      color: CanvasText;
+    }
+
+    :focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    // Keep marks as explicit outlines in forced colors rather than collapsing filled shapes.
+    .fobi-bar,
+    .fobi-profile-bar,
+    .fobi-profile-point,
+    .fobi-peak-dot {
+      forced-color-adjust: none;
+      fill: Canvas;
+      stroke: CanvasText;
+      stroke-width: 2px;
+    }
+    .fobi-profile-line,
+    .fobi-profile-mean,
+    .fobi-profile-whisker {
+      forced-color-adjust: none;
+      stroke: CanvasText;
+    }
+
+    .fobi-family-hover-band {
+      forced-color-adjust: none;
+      fill: none;
+      stroke: Highlight;
+      stroke-width: 2px;
+    }
+  }
+}
+
