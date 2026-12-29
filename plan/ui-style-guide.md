@@ -93,7 +93,7 @@ tool versions change):
      one completion signal (`renderingFailed(options, reason)`), and render a calm,
      user-facing message with recovery guidance (never "check the browser console").
   3. Treat expected analysis blocks (unbound fields, partial segments, gap policy
-     blocks) as normal UI states (`GuidedSetup` / blocked banner), not exceptions.
+     blocks) as normal UI states (`TimeModelSettings` / blocked banner), not exceptions.
 
 ### Source repository, build and package reproducibility
 
@@ -155,8 +155,8 @@ is safe. Rules from Microsoft's event-service documentation:
   non-optional `IVisualEventService` field and call it directly (not `this.events?.`,
   which could silently skip signaling).
 - Call `this.events.renderingStarted(options)` **as the first line of `update()`**,
-  before `this.lastOptions = options`, DataView retention, host-data checks or any
-  `try` body work that could throw.
+  before DataView retention, host-data checks or any `try` body work that could
+  throw.
 - After `renderingStarted`, **every** exit path must execute exactly one completion
   call: `this.events.renderingFinished(options)` on success or
   `this.events.renderingFailed(options, reason)` on failure. Never let an exception
@@ -165,13 +165,13 @@ is safe. Rules from Microsoft's event-service documentation:
   successful update cycle. Side effects such as `host.refreshHostData()` or
   `host.persistProperties(...)` that belong to the update must run **before**
   `renderingFinished`, not after it on an early-return branch.
-- For deferred or asynchronous rendering that completes the view (for example, an
-  initial-setup fallback timer that replaces the loading state with Data Setup),
-  do not emit `renderingFinished` while the timer is still pending without a
-  subsequent valid start/finish cycle. Either render synchronously, hold completion
-  until the deferred render finishes, or wrap the deferred DOM update in its own
+- For deferred or asynchronous rendering that completes the view, do not emit
+  `renderingFinished` while work is still pending without a subsequent valid
+  start/finish cycle. Either render synchronously, hold completion until the deferred
+  render finishes, or wrap the deferred DOM update in its own
   `renderingStarted`/`renderingFinished` pair — and verify PDF/PowerPoint export at
-  every transient stage in the host.
+  every transient stage in the host. Render the initial placeholder synchronously;
+  do not defer opening Time model.
 - Catch `update()` failures without rethrowing (see console-cleanliness rules above).
 
 ## 3. Context menu, selection and touch
@@ -213,7 +213,7 @@ is safe. Rules from Microsoft's event-service documentation:
 ## 4. Lifecycle teardown and host integration
 
 - **`[Host/QA]`** Implement `destroy()` on the `Visual` class. Clear pending timers
-  (`initialSetupTimer`, wheel-debounce handles, hint/toast/copy feedback timers) and
+  (wheel-debounce handles, hint/toast/copy feedback timers) and
   dispose plot interaction handles. Submission tests switch pages, add multiple
   visual instances to one or several pages, and pin to dashboards; detached
   instances must never mutate DOM or throw afterward.
@@ -362,7 +362,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
   - `options.viewport` (and root `.fobi-compact` class) for **root-level mode**
     decisions: plot vs. compact plot spacing, overall chrome density.
   - CSS container queries (`container-type` + `@container (min-width: ...)`) for
-    **panels and embedded overlays** (`.fobi-inspector-layout` at 720px, math setup
+    **panels and embedded overlays** (`.fobi-inspector-layout` at 720px, math settings
     breakpoints): a panel must respond to *its own* width, because an overlay can be
     narrow inside a wide visual (or vice versa).
   - Avoid adopting a single global breakpoint pair (such as 420px/850px everywhere)
@@ -388,7 +388,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
     turning 9–10px tick text into unreadably small text. Prefer responsive margins
     and fewer ticks at real pixel sizes over viewBox font shrinkage.
   - Respect Microsoft's minimum-report-size test: verify small canvases render a
-    usable plot, message or setup state with no overlap and no JS errors.
+    usable plot, message or time-model state with no overlap and no JS errors.
 
 ## 8. Tables and scroll containers
 
@@ -476,7 +476,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
 - **Local consistency rule (`[Fobi UI]`):** Controls that sit **in the same toolbar,
   segmented group, form row or adjacent rows** share height (or min-height), border
   radius, horizontal padding and font size. Controls in different views (plot
-  toolbar vs. setup form vs. compact inspector header) may intentionally use
+  toolbar vs. time model form vs. compact inspector header) may intentionally use
   different densities — Fobi currently mixes 24px compact toolbar buttons, 28px
   switches and 30px round close buttons on purpose.
 - **Preferred spacing and radius scale (`[Fobi UI]`):** Prefer multiples of 4px
@@ -555,7 +555,7 @@ and Service (track each item in `plan/roadmap.md`, unchecked until verified):
 3. **Resize matrix:** narrow/tall, narrow/short, minimum report size, medium and wide
    across main plot (with/without comparison, with/without residual banner, with/
    without zoom slider), Families table open/expanded, Range popover, Analysis notes,
-   Data Setup (first-time and blocked states), Settings (all groups/help open), and
+   Time model (manually opened and blocked states), Settings (all groups/help open), and
    Cycle Inspector (Family and Component set scopes, all three tabs, Component Set
    editor expanded, Largest deviations visible). Confirm no overlapping table
    headers, no mid-word button slicing, no page-level horizontal scrollbar, and
@@ -565,9 +565,9 @@ and Service (track each item in `plan/roadmap.md`, unchecked until verified):
    data-point vs. empty-space behavior matches the chosen cross-filter contract;
    touch long-press works and touch tooltips dismiss cleanly.
 5. **Rendering events and export:** export to PDF and PowerPoint from main spectrum,
-   loading state, blocked Data Setup, initial-setup fallback transition, residual
-   view, and open inspector. Exported output must show the completed view, not a
-   loading spinner or half-rendered SVG. Keep browser developer console open during
+   placeholder, blocked states, manually opened Time model, residual view, and open
+   inspector. Exported output must show the completed view, not a
+   blank or half-rendered SVG. Keep browser developer console open during
    all stress tests: zero errors, exceptions or `console.error` logs.
 6. **Official submission-testing matrix:** run Microsoft's full table in
    `submission-testing` — convert from/to Stacked column chart and Gauge and back;

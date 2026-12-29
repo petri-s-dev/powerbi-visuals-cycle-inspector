@@ -27,7 +27,8 @@ const POLICY = {
   duplicates: "reject",
   gaps: "reject",
   holidays: "",
-  expectedInterval: 0,
+  expectedIntervalMode: "auto",
+  expectedInterval: 1,
   expectedUnit: "days",
   maxInterpolationGap: 3,
 };
@@ -77,7 +78,7 @@ function renderContext(overrides: Partial<RenderContext> = {}): RenderContext {
 }
 
 describe("spectrum view model", () => {
-  test("derives stable inspector and cache keys from confirmed analysis", () => {
+  test("derives stable inspector and cache keys from ready analysis", () => {
     const analysis = readyAnalysis();
     const settings = spectrumSettings();
     const first = deriveSpectrumUpdateViewModel(analysis, settings);

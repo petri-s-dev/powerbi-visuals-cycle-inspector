@@ -12,7 +12,6 @@ import {
   resolveDataViewUpdate,
   shouldRequestHostDataOnCreate,
   shouldRequestHostDataRefresh,
-  shouldWaitForHostData,
 } from "./analysis/dataViewLifecycle";
 import { ChartRenderer, RenderContext } from "./spectrum/chartRenderer";
 import { AnalysisCache } from "./analysis/analysisCache";
@@ -20,7 +19,7 @@ import { VisualContextMenu } from "./ui/contextMenu";
 import type { ContextMenuSelectionId } from "./ui/contextMenu";
 import { PeakDrawer } from "./spectrum/peakDrawer";
 import type { PreparationPolicy } from "./analysis/preparation";
-import { GuidedSetup } from "./ui/guidedSetup";
+import { TimeModelSettings } from "./ui/timeModelSettings";
 import { MathSettings } from "./ui/mathSettings";
 import { analyzeVisualData } from "./analysis/visualAnalysis";
 import { FamilyNavigator } from "./spectrum/familyNavigator";
@@ -62,8 +61,6 @@ import IVisual = powerbi.extensibility.visual.IVisual;
 import IVisualEventService = powerbi.extensibility.IVisualEventService;
 import VisualUpdateType = powerbi.VisualUpdateType;
 
-const INITIAL_SETUP_FALLBACK_DELAY_MS = 1500;
-
 /** Power BI lifecycle and interaction coordinator for the spectrum visual. */
 export class Visual implements IVisual {
   private events: IVisualEventService;
@@ -76,7 +73,7 @@ export class Visual implements IVisual {
   private emptyMessage: d3.Selection<HTMLDivElement, unknown, null, undefined>;
   private chartRenderer: ChartRenderer;
   private peakDrawer: PeakDrawer;
-  private guidedSetup: GuidedSetup;
+  private timeModelSettings: TimeModelSettings;
   private mathSettings: MathSettings;
   private familyNavigator: FamilyNavigator;
   private inspector: CycleInspector;
@@ -98,11 +95,7 @@ export class Visual implements IVisual {
   private contextMenu: VisualContextMenu;
   private analysisCache = new AnalysisCache<(ContextMenuSelectionId | null)[]>();
   private sourceSelectionIds: (ContextMenuSelectionId | null)[] = [];
-  private lastOptions: VisualUpdateOptions | null = null;
   private retainedDataView: powerbi.DataView | null = null;
-  private initialSetupTimer: ReturnType<typeof setTimeout> | null = null;
-  private initialSetupFallbackOptions: VisualUpdateOptions | null = null;
-  private localConfirmation = "";
   private destroyed = false;
 
   private zoomHistory = new ZoomHistory();
@@ -170,7 +163,7 @@ export class Visual implements IVisual {
     });
 
     // Flex column header auto-measures wrapped toolbars/notes so the plot stage never collides with top chrome.
-    this.chrome = root.append("div").classed("fobi-chrome", true);
+    this.chrome = root.append("div").classed("fobi-chrome", true).style("display", "none");
     const topRow = this.chrome.append("div").classed("fobi-chrome-row", true);
     const toolbarHost = topRow.append("div").classed("fobi-toolbar-host", true);
     const utilityGroup = topRow.append("div").classed("fobi-utility-group", true);
@@ -181,9 +174,8 @@ export class Visual implements IVisual {
     this.statusBanner = selectionRow.append("div").classed("fobi-status-banner", true);
 
     this.plotStage = root.append("div").classed("fobi-plot-stage", true);
-    this.emptyMessage = this.plotStage.append("div").classed("fobi-empty-message fobi-loading", true)
-      .attr("role", "status").attr("aria-live", "polite");
-    this.showLoadingState();
+    this.emptyMessage = this.plotStage.append("div").classed("fobi-empty-message", true)
+      .attr("role", "status").attr("aria-live", "polite").style("display", "none");
 
     this.inspector = new CycleInspector(root, (values, mode, label, frequencies, cycles) =>
       this.analyzeLevel(values, mode, label, frequencies, cycles), {
@@ -191,16 +183,9 @@ export class Visual implements IVisual {
       setDragMode: (mode) => this.setDragMode(mode),
     }, (event, selectionId) => this.contextMenu.show(event, selectionId));
     this.familyNavigator = new FamilyNavigator();
-    this.guidedSetup = new GuidedSetup(root, (object, property, value) => {
+    this.timeModelSettings = new TimeModelSettings(root, (object, property, value) => {
       if (this.destroyed) return;
       this.host.persistProperties({ merge: [{ objectName: object, selector: null, properties: { [property]: value } }] });
-    }, (key) => {
-      if (this.destroyed) return;
-      this.localConfirmation = key;
-      this.host.persistProperties({ merge: [{
-        objectName: "setup", selector: null, properties: { confirmation: key },
-      }] });
-      if (this.lastOptions) this.update(this.lastOptions);
     }, () => {
       if (!this.destroyed) this.mathSettings.close();
     }, utilityGroup);
@@ -208,9 +193,9 @@ export class Visual implements IVisual {
       if (this.destroyed) return;
       this.host.persistProperties({ merge: [{ objectName: object, selector: null, properties: { [property]: value } }] });
     }, () => {
-      if (!this.destroyed) this.guidedSetup.close();
+      if (!this.destroyed) this.timeModelSettings.close();
     }, () => {
-      if (!this.destroyed) this.guidedSetup.show();
+      if (!this.destroyed) this.timeModelSettings.show();
     }, () => {
       if (!this.destroyed) this.resetFormattingDefaults();
     }, utilityGroup);
@@ -259,15 +244,20 @@ export class Visual implements IVisual {
     this.familyTable = new FamilyTable(root, (action) => this.tableAction(action),
       (id) => this.chartRenderer.familyColor(id, this.lastContext?.settings.colorHarmonics.value !== false));
     this.familyTable.setOnClose(() => this.peakDrawer.setTableOpen(false));
-    // Reuse a retained update when the host recreates the container. Without one,
-    // render Data Setup synchronously; delayed fallback is only needed after a loading update.
+    // Reuse a retained update when the host recreates the container. Otherwise show
+    // a neutral placeholder until Power BI supplies fields; Time model stays manual.
     if (rememberedUpdate) this.update(rememberedUpdate);
     else {
+      let message = "Add Time or Index and one Values field.";
       try {
-        this.showInitialDataSetup();
+        const initial = analyzeVisualData(undefined, this.formattingSettings);
+        this.mathSettings.update({ timeModel: initial.timeModel }, this.formattingSettings);
+        this.timeModelSettings.update(initial.timeModel);
+        if (initial.kind === "blocked") message = initial.message;
       } catch {
-        this.showInitialSetupError();
+        // Keep the placeholder usable if the host supplies incomplete settings.
       }
+      this.showBlockedState(200, 150, message);
     }
 
     if (shouldRequestHostDataOnCreate(instanceId)) {
@@ -275,71 +265,11 @@ export class Visual implements IVisual {
         this.host.refreshHostData();
       } catch {
         if (!rememberedUpdate) {
-          this.emptyMessage.classed("fobi-loading", false)
+          this.emptyMessage.style("display", "flex").classed("fobi-placeholder", true)
             .text("Fobi could not request data from Power BI. Refresh the visual.");
         }
       }
     }
-  }
-
-  /** Show field-binding guidance when the host does not deliver a first data update. */
-  private showInitialDataSetup(): void {
-    if (this.destroyed) return;
-    const analysis = analyzeVisualData(undefined, this.formattingSettings, this.localConfirmation);
-    this.mathSettings.update({ setup: analysis.setup }, this.formattingSettings);
-    this.guidedSetup.update(analysis.setup);
-    if (analysis.kind === "blocked") this.showBlockedState(200, 150, analysis.message);
-  }
-
-  private showInitialSetupError(): void {
-    try {
-      this.emptyMessage.style("display", "block").classed("fobi-loading", false)
-        .text("Fobi could not prepare Data Setup. Refresh the visual or check the field bindings.");
-    } catch {
-      // The host may detach the visual while the fallback is being rendered.
-    }
-  }
-
-  private showLoadingState(): void {
-    if (this.destroyed) return;
-    this.emptyMessage.style("display", "flex").classed("fobi-loading", true).text("");
-    const loadingCard = this.emptyMessage.append("div").classed("fobi-loading-card", true);
-    loadingCard.append("span").classed("fobi-loading-indicator", true).attr("aria-hidden", "true");
-    loadingCard.append("span").text("Loading visual data…");
-  }
-
-  private scheduleInitialSetupFallback(): void {
-    const options = this.lastOptions;
-    if (this.destroyed || !options) return;
-    this.initialSetupFallbackOptions = options;
-    if (this.initialSetupTimer !== null) return;
-    this.initialSetupTimer = setTimeout(() => {
-      this.initialSetupTimer = null;
-      const fallbackOptions = this.initialSetupFallbackOptions;
-      this.initialSetupFallbackOptions = null;
-      if (this.destroyed || !fallbackOptions) return;
-      this.renderInitialSetupFallback(fallbackOptions);
-    }, INITIAL_SETUP_FALLBACK_DELAY_MS);
-  }
-
-  /** Render deferred setup in its own event cycle so exports cannot catch a partial transition. */
-  private renderInitialSetupFallback(options: VisualUpdateOptions): void {
-    this.events.renderingStarted(options);
-    try {
-      this.showInitialDataSetup();
-      this.events.renderingFinished(options);
-    } catch (error) {
-      this.showInitialSetupError();
-      this.events.renderingFailed(options, String(error));
-    }
-  }
-
-  private clearInitialSetupFallback(): void {
-    if (this.initialSetupTimer !== null) {
-      clearTimeout(this.initialSetupTimer);
-      this.initialSetupTimer = null;
-    }
-    this.initialSetupFallbackOptions = null;
   }
 
   private get bins(): SpectrumBin[] { return this.activeLevel?.bins ?? this.lastContext?.bins ?? []; }
@@ -420,7 +350,6 @@ export class Visual implements IVisual {
       this.events.renderingFinished(options);
       return;
     }
-    this.lastOptions = options;
     let width = 200;
     let height = 150;
     let phase = "update options";
@@ -430,7 +359,6 @@ export class Visual implements IVisual {
       rememberVisualUpdate(this.host.instanceId, options, dataViewUpdate.dataView);
       const dataView = dataViewUpdate.dataView;
       const refreshHostData = shouldRequestHostDataRefresh(this.host.instanceId, options, dataView);
-      const waitForHostData = shouldWaitForHostData(options, dataView);
 
       width = Math.max(200, options.viewport.width);
       height = Math.max(150, options.viewport.height);
@@ -450,33 +378,19 @@ export class Visual implements IVisual {
       const { analysis, selectionIds } = this.analysisCache.resolve(
         dataView,
         this.formattingSettings,
-        this.localConfirmation,
         {
           isDataUpdate: (options.type & VisualUpdateType.Data) !== 0,
           allowIdentityReuse: (options.type & VisualUpdateType.Data) === 0,
         },
-        () => analyzeVisualData(dataView, this.formattingSettings, this.localConfirmation),
+        () => analyzeVisualData(dataView, this.formattingSettings),
         (result) => result.kind === "ready"
           ? this.createSourceSelectionIds(dataView, result.primarySourceIndices)
           : [],
       );
       this.sourceSelectionIds = selectionIds;
-      phase = "setup panel";
-      if (analysis.kind === "blocked" && waitForHostData) {
-        // Theme and high-contrast updates can arrive before the host supplies the DataView.
-        // Close the setup panel so only the loading indicator shows while waiting for host data.
-        this.guidedSetup.close();
-        this.mathSettings.close();
-        this.showLoadingState();
-        this.scheduleInitialSetupFallback();
-        if (refreshHostData) this.host.refreshHostData();
-        this.events.renderingFinished(options);
-        return;
-      }
-
-      this.clearInitialSetupFallback();
-      this.mathSettings.update({ setup: analysis.setup, spectrum: analysis.kind === "ready" ? analysis.spectrumDetails : undefined }, this.formattingSettings);
-      this.guidedSetup.update(analysis.setup);
+      phase = "time model panel";
+      this.mathSettings.update({ timeModel: analysis.timeModel, spectrum: analysis.kind === "ready" ? analysis.spectrumDetails : undefined }, this.formattingSettings);
+      this.timeModelSettings.update(analysis.timeModel);
       if (analysis.kind === "blocked") {
         this.showBlockedState(width, height, analysis.message);
         if (refreshHostData) this.host.refreshHostData();
@@ -484,17 +398,10 @@ export class Visual implements IVisual {
         return;
       }
 
-      this.emptyMessage.style("display", "none");
+      this.chrome.style("display", "flex");
+      this.emptyMessage.classed("fobi-placeholder", false).style("display", "none");
       phase = "spectrum rendering";
-      // Preserve confirmations saved by earlier versions when the grid is unchanged.
-      const stored = dataView?.metadata?.objects?.setup?.confirmation;
-      if (stored && stored !== analysis.setup.key) {
-        this.host.persistProperties({ merge: [{ objectName: "setup", selector: null, properties: { confirmation: analysis.setup.key } }] });
-      }
-      // A style or theme update can omit metadata.objects; remember the confirmed grid locally too.
-      this.localConfirmation = analysis.setup.key;
-      const { time, primary, secondary, options: procOpts, warnings } = analysis;
-      const secBins = secondary;
+      const { time, primary, options: procOpts, warnings } = analysis;
       const spec = this.formattingSettings.spectrumCard;
       const viewModel = deriveSpectrumUpdateViewModel(analysis, spec);
       if (this.lastZoomConfigKey && viewModel.zoomConfigKey !== this.lastZoomConfigKey) this.zoomHistory.clear();
@@ -522,10 +429,10 @@ export class Visual implements IVisual {
         .classed("has-notes", warnings.length > 0)
         .append("span").classed("fobi-status-summary", true).text(summary);
       if (warnings.length) {
-        const notes = this.statusBanner.append("details").property("open", notesOpen);
+        const notes = this.statusBanner.append("details").classed("fobi-analysis-notes", true).property("open", notesOpen);
         notes.append("summary").text(`Analysis notes (${warnings.length})`);
         const content = notes.append("div").classed("fobi-status-notes", true);
-        content.append("div").text("These notes do not block the analysis. Details are also available in Data Setup.");
+        content.append("div").text("These notes do not block the analysis.");
         const list = content.append("ul");
         for (const warning of warnings) list.append("li").text(warning);
       }
@@ -533,9 +440,10 @@ export class Visual implements IVisual {
       this.lastContext = {
         time,
         bins: primary,
-        secondaryBins: secBins,
+        // Residual/original comparison is derived later from the original primary context.
+        secondaryBins: [],
         primaryName: analysis.primaryName,
-        secondaryName: analysis.secondaryName,
+        secondaryName: "",
         width,
         height,
         settings: spec,
@@ -544,9 +452,9 @@ export class Visual implements IVisual {
       this.redraw();
       this.events.renderingFinished(options);
     } catch (error) {
-      this.clearInitialSetupFallback();
       try {
-        this.guidedSetup.close();
+        this.chrome.style("display", "none");
+        this.timeModelSettings.close();
         this.mathSettings.close();
         this.statusBanner.style("display", "none");
         this.chartRenderer.showEmptyState(
@@ -555,7 +463,7 @@ export class Visual implements IVisual {
           "",
         );
         this.emptyMessage.style("display", "block")
-          .classed("fobi-loading", false)
+          .classed("fobi-placeholder", false)
           .text("Fobi could not render during " + phase + ". Refresh the visual or adjust the data and formatting settings.");
       } catch {
         // The host may detach the visual while the failure state is being rendered.
@@ -652,14 +560,14 @@ export class Visual implements IVisual {
       merge: [
         {
           objectName: "time", selector: null, properties: {
-            timestampMode: "auto", unit: "days", sampleInterval: 1, intervalUnit: "days",
+            inputType: "auto", timestampMode: "auto", unit: "days", sampleInterval: 1, intervalUnit: "days",
             customLabel: "units", customSeconds: 1,
           },
         },
         {
           objectName: "preparation", selector: null, properties: {
             timeBasis: "calendar", duplicates: "reject", gaps: "reject", holidays: "",
-            expectedInterval: 0, expectedUnit: "days", maxInterpolationGap: 3,
+            expectedIntervalMode: "auto", expectedInterval: 1, expectedUnit: "days", maxInterpolationGap: 3,
           },
         },
         {
@@ -687,6 +595,7 @@ export class Visual implements IVisual {
 
   /** Clear stale visual state whenever the current input cannot be displayed. */
   private showBlockedState(width: number, height: number, message: string): void {
+    this.chrome.style("display", "none");
     this.clearInspection();
     this.peakDrawer.clear();
     this.familyTable.clear();
@@ -699,7 +608,7 @@ export class Visual implements IVisual {
       this.plotStage.node()?.clientHeight || Math.max(80, height - 58),
       "",
     );
-    this.emptyMessage.style("display", "block").classed("fobi-loading", false).text(message);
+    this.emptyMessage.style("display", "flex").classed("fobi-placeholder", true).text(message);
   }
 
   private clearInspection(): void {
@@ -856,14 +765,12 @@ export class Visual implements IVisual {
   public destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.clearInitialSetupFallback();
     this.analysisCache.clear();
     this.contextMenu.dispose();
     this.chartRenderer.dispose();
     this.peakDrawer.dispose();
     this.inspector.dispose();
     removeD3Listeners(this.root);
-    this.lastOptions = null;
   }
 
   public getFormattingModel(): powerbi.visuals.FormattingModel {

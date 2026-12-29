@@ -15,7 +15,7 @@ function dataView(categorical?: unknown): powerbi.DataView {
 
 describe("DataView update lifecycle", () => {
   const input = dataView({
-    categories: [{ source: { displayName: "Sample", roles: { sampleIndex: true } }, values: [0, 1, 2] }],
+    categories: [{ source: { displayName: "Sample", roles: { timeOrIndex: true } }, values: [0, 1, 2] }],
     values: [{ source: { displayName: "Signal" }, values: [1, 2, 3] }],
   });
 
@@ -43,7 +43,7 @@ describe("DataView update lifecycle", () => {
 
   test("uses and retains a complete DataView included in a non-data update", () => {
     const updated = dataView({
-      categories: [{ source: { displayName: "Sample", roles: { sampleIndex: true } }, values: [0, 1] }],
+      categories: [{ source: { displayName: "Sample", roles: { timeOrIndex: true } }, values: [0, 1] }],
       values: [{ source: { displayName: "Updated" }, values: [4, 5] }],
     });
 

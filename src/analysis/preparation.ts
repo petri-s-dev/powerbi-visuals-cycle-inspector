@@ -1,12 +1,15 @@
 import { TIME_UNITS } from "./timeModel";
 import type { PreparedSeries, TimeConfig, TimeModel } from "./timeModel";
 
+export type ExpectedIntervalMode = "auto" | "manual";
+
 export interface PreparationPolicy {
   duplicates: "reject" | "sum" | "mean" | "min" | "max";
   gaps: "reject" | "zero" | "interpolate" | "exclude";
   timeBasis: "calendar" | "business";
   holidays: string;
-  expectedInterval: number; // In expectedUnit, 0 to infer, timestamps only
+  expectedIntervalMode: ExpectedIntervalMode;
+  expectedInterval: number; // Positive manual value in expectedUnit; ignored in auto mode
   expectedUnit: string;
   maxInterpolationGap: number; // Samples
 }
@@ -30,7 +33,7 @@ export type Preparation =
 
 export const DEFAULT_POLICY: PreparationPolicy = {
   duplicates: "reject", gaps: "reject", timeBasis: "calendar", holidays: "",
-  expectedInterval: 0, expectedUnit: "days", maxInterpolationGap: 3,
+  expectedIntervalMode: "auto", expectedInterval: 1, expectedUnit: "days", maxInterpolationGap: 3,
 };
 
 const DAY = 86400000;
@@ -62,21 +65,25 @@ export function prepareTimeSeries(
       !["reject", "zero", "interpolate", "exclude"].includes(policy.gaps) ||
       !["calendar", "business"].includes(policy.timeBasis))
     return fail("Select valid preparation policies.");
-  if (!Number.isFinite(policy.expectedInterval) || policy.expectedInterval < 0 ||
-      !Number.isSafeInteger(policy.maxInterpolationGap) || policy.maxInterpolationGap < 1)
-    return fail("Expected interval must be nonnegative and maximum interpolation gap a positive integer.");
+  if (!["auto", "manual"].includes(policy.expectedIntervalMode))
+    return fail("Select a valid timestamp interval mode.");
+  const manualInterval = policy.expectedIntervalMode === "manual";
+  if (manualInterval && (!Number.isFinite(policy.expectedInterval) || policy.expectedInterval <= 0))
+    return fail("Enter a positive timestamp interval for manual mode.");
+  if (!Number.isSafeInteger(policy.maxInterpolationGap) || policy.maxInterpolationGap < 1)
+    return fail("Maximum interpolation gap must be a positive integer.");
   if (basis === "index" && (!Number.isFinite(config.sampleInterval) || config.sampleInterval <= 0))
     return fail("Enter a positive sample interval.");
-  if (basis === "index" && policy.expectedInterval !== 0)
-    return fail("Expected interval applies to timestamps only. Index steps must be consecutive integers.");
+  if (basis === "index" && manualInterval)
+    return fail("Timestamp interval overrides apply to timestamps only. Index steps must be consecutive integers.");
 
   const business = policy.timeBasis === "business";
   if (business && (basis !== "timestamp" || clock !== "calendar"))
     return fail("Business days require calendar-date timestamps.");
   if (business && unit.value !== "days" && unit.value !== "samples")
     return fail("Business days use sessions. Select Days or Samples as the display unit.");
-  if (business && policy.expectedInterval !== 0)
-    return fail("Business days use one session per step. Set expected interval to 0.");
+  if (business && manualInterval)
+    return fail("Business days use one session per step. Choose Auto for the timestamp interval.");
   if (business) {
     label = "sessions";
     secondsPerUnit = null;
@@ -137,7 +144,7 @@ export function prepareTimeSeries(
   if (!positions.length) return fail("No valid time positions were delivered.");
   let step = basis === "index" || business ? 1 : Infinity;
   if (basis === "timestamp" && !business) {
-    if (policy.expectedInterval > 0) {
+    if (manualInterval) {
       const expectedUnit = TIME_UNITS.find((u) => u.value === policy.expectedUnit);
       const expectedSeconds = expectedUnit?.value === "custom" ? config.customSeconds : expectedUnit?.seconds;
       if (!expectedUnit || expectedUnit.value === "samples" || !expectedSeconds || !Number.isFinite(expectedSeconds) || expectedSeconds <= 0)

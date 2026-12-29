@@ -54,7 +54,7 @@ A proposed chunked-ingestion change would use a windowed mapping and `host.fetch
 
 - The update lifecycle is the core risk. `VisualUpdateOptions.operationKind` distinguishes `Create`, `Append`, and `Segment`: aggregation mode can repeatedly provide all rows so far, while incremental mode requires concatenation and overlap handling. Resize and style updates have no `operationKind` and must not be treated as new queries. Clear or replace any accumulation buffer on `Create`, not on ordinary redraws.
 - Prefer `fetchMoreData(true)` aggregation mode first to avoid overlap handling, while still guarding `Create` versus `Append` in `resolveDataViewUpdate` and `rememberVisualUpdate`.
-- Raise `MAX_SLOTS` in the same change. Fetching hundreds of thousands of rows without raising the prepared-grid cap would waste the fetch and still fail analysis. Update the cap, its message, and Data Setup guidance together within safe array and memory bounds.
+- Raise `MAX_SLOTS` in the same change. Fetching hundreds of thousands of rows without raising the prepared-grid cap would waste the fetch and still fail analysis. Update the cap, its message, and Time model guidance together within safe array and memory bounds.
 - Show loading progress and guard the host's approximately 1,048,576-row and 100 MB segment cap. Re-check Welch re-analysis, Cycle Inspector fits, and `originalKey` reset cost on large accumulated series; repeated `update()` calls must not duplicate state or recompute unnecessarily.
 - Acceptance: a series above 10,000 rows loads completely in Desktop and Service, or reports a specific limit or overflow instead of blocking with a generic segment error.
 

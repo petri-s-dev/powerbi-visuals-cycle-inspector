@@ -41,5 +41,7 @@ export interface TimeModel {
   origin?: string;
 }
 
+export type TimeInputType = "auto" | TimeModel["basis"];
+
 export { prepareTimeSeries } from "./preparation";
 export type { Preparation, PreparationPolicy, SeriesDiagnostics } from "./preparation";

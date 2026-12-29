@@ -1,15 +1,16 @@
 import * as d3 from "d3";
 import type { VisualFormattingSettingsModel } from "../settings";
-import type { SetupView } from "./guidedSetup";
+import type { TimeModelView } from "./timeModelSettings";
 import { cycleRangeLabel, timeQuantity } from "../analysis/timeLabels";
 import { renderSpectrumTuningGuide } from "./spectrumTuningGuide";
+import { appendCloseIcon } from "./closeIcon";
 import { effectiveWelchLength } from "../analysis/fourier";
 
 type Change = (object: string, property: string, value: string | number | boolean) => void;
 type Reset = () => void;
 
 export interface MathView {
-  setup: SetupView;
+  timeModel: TimeModelView;
   spectrum?: { segmentLength: number; used: number; skipped: number };
 }
 
@@ -23,7 +24,7 @@ export class MathSettings {
   private settings: VisualFormattingSettingsModel | null = null;
 
   constructor(root: d3.Selection<HTMLDivElement, unknown, null, undefined>,
-    private change: Change, private onOpen: () => void, private editSetup: () => void,
+    private change: Change, private onOpen: () => void, private editTimeModel: () => void,
     private resetSettings: Reset,
     buttonHost: d3.Selection<HTMLDivElement, unknown, null, undefined> = root) {
     this.button = buttonHost.append("button").classed("fobi-math-button", true)
@@ -34,7 +35,7 @@ export class MathSettings {
         if (this.open) this.onOpen();
         this.render(this.open);
       });
-    this.panel = root.append("div").classed("fobi-setup fobi-math-settings", true)
+    this.panel = root.append("div").classed("fobi-panel fobi-math-settings", true)
       .attr("role", "region").attr("aria-label", "Settings").style("display", "none")
       .on("keydown", (event: KeyboardEvent) => {
         if (event.key === "Escape") { event.stopPropagation(); this.close(); this.button.node()?.focus(); }
@@ -61,23 +62,23 @@ export class MathSettings {
       else this.expanded.delete(details.dataset.section!);
     });
     this.panel.selectAll("*").remove();
-    const header = this.panel.append("div").classed("fobi-setup-header", true);
+    const header = this.panel.append("div").classed("fobi-panel-header", true);
     const title = header.append("strong").attr("tabindex", "-1").text("Settings");
-    const headerActions = header.append("div").classed("fobi-setup-header-actions", true);
+    const headerActions = header.append("div").classed("fobi-panel-header-actions", true);
     headerActions.append("button").attr("type", "button").classed("fobi-settings-reset", true)
       .text("Reset to defaults")
       .attr("title", "Restore all formatting settings to their defaults")
       .on("click", () => this.resetSettings());
-    const closeButton = headerActions.append("button").attr("type", "button").classed("fobi-setup-close", true)
-      .attr("aria-label", "Close settings");
-    closeButton.append("span").text("×");
+    const closeButton = headerActions.append("button").attr("type", "button").classed("fobi-panel-close", true)
+      .attr("aria-label", "Close settings").attr("title", "Close settings");
+    appendCloseIcon(closeButton.node()!);
     closeButton.on("click", () => { this.close(); this.button.node()?.focus(); });
-    const { setup, spectrum } = this.view;
+    const { timeModel, spectrum } = this.view;
     const proc = this.settings.processingCard;
     const display = this.settings.spectrumCard;
     type Section = d3.Selection<HTMLElement, unknown, null, undefined>;
     const section = (name: string, subtitle: string): Section => {
-      const item = this.panel.append("section").classed("fobi-setup-section", true);
+      const item = this.panel.append("section").classed("fobi-panel-section", true);
       item.append("h3").text(name);
       item.append("p").classed("fobi-math-subtitle", true).text(subtitle);
       return item as Section;
@@ -120,10 +121,10 @@ export class MathSettings {
         });
       if (help) details(labelWrap, help);
     };
-    this.panel.append("button").attr("type", "button").classed("fobi-settings-setup-link", true)
-      .attr("data-key", "edit-setup")
-      .text("Need to change time basis, repeats, or gaps? Open Data Setup →")
-      .on("click", () => this.editSetup());
+    this.panel.append("button").attr("type", "button").classed("fobi-settings-time-model-link", true)
+      .attr("data-key", "edit-time-model")
+      .text("Need to change time basis, repeats, or gaps? Open Time model →")
+      .on("click", () => this.editTimeModel());
 
     const signal = section("Signal processing", "These settings change the values used to calculate the spectrum.");
     toggle(signal, "Compress large values (log1p)", "processing", "logTransform", proc.logTransform.value, {
@@ -155,19 +156,19 @@ export class MathSettings {
       content: "Welch averages overlapping, mean-removed Hann-windowed FFT segments; incomplete segments are skipped. One-sided PSD[k] = c × Δt × |FFT[k]|² / Σw², where c = 2 for interior bins and 1 at DC and Nyquist. Overlapping segments are not independent; FFT lengths are rounded to powers of two and limited by available data.",
     });
     const requested = proc.welchSegmentLength.value;
-    const effective = spectrum?.segmentLength ?? (setup.time ? effectiveWelchLength(requested, setup.time.count) : null);
+    const effective = spectrum?.segmentLength ?? (timeModel.time ? effectiveWelchLength(requested, timeModel.time.count) : null);
     if (effective !== null)
       welch.append("p").classed("fobi-math-hint", true).text(
         `Requested ${requested} samples · effective ${effective} samples. FFT windows use powers of two, limited by available data.`);
     else welch.append("p").classed("fobi-math-hint", true)
       .text("FFT windows use powers of two and are limited by available data.");
     number(welch, "Window overlap (fraction)", "processing", "welchOverlap", proc.welchOverlap.value, 0, 0.9, "any");
-    if (spectrum && setup.time) {
-      const span = spectrum.segmentLength * setup.time.interval;
+    if (spectrum && timeModel.time) {
+      const span = spectrum.segmentLength * timeModel.time.interval;
       welch.append("p").classed("fobi-math-badge", true).text(
-        `Effective window · ${timeQuantity(span, setup.time.label)} · ${spectrum.used} usable segments · ${spectrum.skipped} skipped`);
-      welch.append("p").text(`Cycles longer than ${timeQuantity(span / 2, setup.time.label)} have fewer than two repeats per window and limited resolution.`);
-    } else welch.append("p").text("Effective window information appears after setup is confirmed.");
+        `Effective window · ${timeQuantity(span, timeModel.time.label)} · ${spectrum.used} usable segments · ${spectrum.skipped} skipped`);
+      welch.append("p").text(`Cycles longer than ${timeQuantity(span / 2, timeModel.time.label)} have fewer than two repeats per window and limited resolution.`);
+    } else welch.append("p").text("Effective window information appears when valid data is available.");
     welch.append("p").text("Set the shortest and longest cycles to search, in samples per cycle.");
     number(welch, "Minimum samples per cycle", "spectrum", "minPeriod", display.minPeriod.value, 1, 30, "1", {
       id: "peaks",
@@ -175,9 +176,9 @@ export class MathSettings {
       content: "Frequency is k / (N × Δt), and period is 1 / frequency. Local maxima above 1.5 times median displayed-bin power are candidates. Period ratios within 6% of integers 2–6 group overtones. Boundary and poorly resolved candidates are marked uncertain; family power sums PSD × frequency spacing around its peaks.",
     });
     number(welch, "Maximum samples per cycle", "spectrum", "maxPeriod", display.maxPeriod.value, 2, 730, "1");
-    if (setup.time)
+    if (timeModel.time)
       welch.append("p").classed("fobi-math-badge", true)
-        .text(cycleRangeLabel(display.minPeriod.value, display.maxPeriod.value, setup.time));
+        .text(cycleRangeLabel(display.minPeriod.value, display.maxPeriod.value, timeModel.time));
     welch.append("p").text("The search range limits candidate periods shown. Resolution still depends on window length and noise.");
     const calendar = section("Calendar fitting", "Fit selected families at fixed-day periods when you choose a lock.");
     toggle(calendar, "Suggest fixed-day calendar fits", "spectrum", "calendarSuggestions", display.calendarSuggestions.value);

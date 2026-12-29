@@ -423,11 +423,11 @@ export class PeakDrawer {
   private buildCsv(): string | null {
     if (this.currentBins.length === 0) return null;
     const csvText = (value: string) => `"${value.replace(/"/g, '""')}"`;
-    const rows = ["period,frequency,power,is_peak,harmonic_group,harmonic_order,time_unit,sample_interval,time_basis,time_clock,duplicate_policy,gap_policy,observed,expected,duplicate_rows,missing,filled,excluded,longest_gap,holidays,expected_interval,expected_unit,max_interpolation_gap"];
+    const rows = ["period,frequency,power,is_peak,harmonic_group,harmonic_order,time_unit,sample_interval,time_basis,time_clock,duplicate_policy,gap_policy,observed,expected,duplicate_rows,missing,filled,excluded,longest_gap,holidays,expected_interval_mode,expected_interval,expected_unit,max_interpolation_gap"];
     const d = this.diagnostics[0];
     this.currentBins.forEach((b) => {
       rows.push(
-        `${b.period},${b.frequency},${b.power},${b.isPeak},${b.harmonicGroup},${b.harmonicOrder ?? ""},${csvText(this.time?.label ?? "")},${this.time?.interval ?? ""},${this.time?.basis ?? ""},${this.time?.clock ?? ""},${this.policy?.duplicates ?? ""},${this.policy?.gaps ?? ""},${d?.observed ?? ""},${d?.expected ?? ""},${d?.duplicateRows ?? ""},${d?.missing ?? ""},${d?.filled ?? ""},${d?.excluded ?? ""},${d?.longestGap ?? ""},${csvText(this.policy?.holidays ?? "")},${this.policy?.expectedInterval ?? ""},${this.policy?.expectedUnit ?? ""},${this.policy?.maxInterpolationGap ?? ""}`,
+        `${b.period},${b.frequency},${b.power},${b.isPeak},${b.harmonicGroup},${b.harmonicOrder ?? ""},${csvText(this.time?.label ?? "")},${this.time?.interval ?? ""},${this.time?.basis ?? ""},${this.time?.clock ?? ""},${this.policy?.duplicates ?? ""},${this.policy?.gaps ?? ""},${d?.observed ?? ""},${d?.expected ?? ""},${d?.duplicateRows ?? ""},${d?.missing ?? ""},${d?.filled ?? ""},${d?.excluded ?? ""},${d?.longestGap ?? ""},${csvText(this.policy?.holidays ?? "")},${this.policy?.expectedIntervalMode ?? ""},${this.policy?.expectedInterval ?? ""},${this.policy?.expectedUnit ?? ""},${this.policy?.maxInterpolationGap ?? ""}`,
       );
     });
     if (this.residualInfo) {

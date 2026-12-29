@@ -31,11 +31,14 @@ class PreparationCardSettings extends FormattingSettingsCard {
     name: "holidays", displayName: "Excluded Holidays (YYYY-MM-DD, comma separated)",
     value: "", placeholder: "2025-01-01, 2025-12-25",
   });
+  expectedIntervalMode = dropdown("expectedIntervalMode", "Timestamp Interval Mode", [
+    ["auto", "Auto (infer from data)"], ["manual", "Manual"],
+  ]);
   expectedInterval = new formattingSettings.NumUpDown({
-    name: "expectedInterval", displayName: "Timestamp Interval (0 = Infer)", value: 0,
+    name: "expectedInterval", displayName: "Manual Timestamp Interval", value: 1,
   });
   expectedUnit = new formattingSettings.ItemDropdown({
-    name: "expectedUnit", displayName: "Timestamp Interval Unit",
+    name: "expectedUnit", displayName: "Manual Timestamp Interval Unit",
     items: TIME_UNITS.filter((u) => u.value !== "samples").map((u) => ({ value: u.value, displayName: u.displayName })),
     value: { value: "days", displayName: "Days" },
   });
@@ -43,13 +46,22 @@ class PreparationCardSettings extends FormattingSettingsCard {
     name: "maxInterpolationGap", displayName: "Maximum Interpolation Gap (samples)", value: 3,
   });
   slices: Array<FormattingSettingsSlice> = [
-    this.timeBasis, this.duplicates, this.gaps, this.holidays, this.expectedInterval, this.expectedUnit, this.maxInterpolationGap,
+    this.timeBasis, this.duplicates, this.gaps, this.holidays, this.expectedIntervalMode, this.expectedInterval, this.expectedUnit, this.maxInterpolationGap,
   ];
 }
 
 class TimeCardSettings extends FormattingSettingsCard {
   name = "time";
   displayName = "Time Model";
+  inputType = new formattingSettings.ItemDropdown({
+    name: "inputType", displayName: "Time or Index Type",
+    items: [
+      { value: "auto", displayName: "Auto-detect" },
+      { value: "timestamp", displayName: "Timestamp" },
+      { value: "index", displayName: "Sample index" },
+    ],
+    value: { value: "auto", displayName: "Auto-detect" },
+  });
   timestampMode = new formattingSettings.ItemDropdown({
     name: "timestampMode", displayName: "Timestamp Interpretation",
     items: [
@@ -79,7 +91,7 @@ class TimeCardSettings extends FormattingSettingsCard {
     name: "customSeconds", displayName: "Seconds per Custom Unit (0 = Unspecified)", value: 1,
   });
   slices: Array<FormattingSettingsSlice> = [
-    this.timestampMode, this.unit, this.sampleInterval, this.intervalUnit, this.customLabel, this.customSeconds,
+    this.inputType, this.timestampMode, this.unit, this.sampleInterval, this.intervalUnit, this.customLabel, this.customSeconds,
   ];
 }
 

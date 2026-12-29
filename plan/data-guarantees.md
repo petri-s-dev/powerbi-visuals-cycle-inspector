@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Fobi estimates periodicity in a supplied series. Its current optional second Value is a separate series, such as marketing spend alongside sales. Each series gets its own Welch spectrum. Similar peaks suggest similar cycle lengths. They do not establish correlation, phase alignment, lead/lag, coherence, or causation. The current comparison uses independent Y axes, so heights cannot be compared directly. Validate that Power BI delivers both measures before promising this feature in setup.
+Fobi estimates periodicity in one supplied numeric Values field. It does not establish correlation, phase alignment, lead/lag, coherence, or causation. Residual/original comparison is a view of the same analysis, not a second input measure.
 
 ## What Fobi can guarantee
 
 - Validate the fields and values actually received, sort by a supplied timestamp or index, and reject ambiguous input.
 - Check interval consistency, repeated positions, missing intervals, and usable sample count within the delivered data.
 - Apply the explicitly selected aggregation, gap policy, time basis, and units consistently.
-- Report observed and expected counts, transformations, effective sampling interval, segment length, and warnings for each series.
+- Report observed and expected counts, transformations, effective sampling interval, segment length, and warnings for the supplied series.
 - Block analysis when required fields are missing, the time model is unresolved, or the requested processing cannot produce a meaningful result.
 - Keep chart labels, tooltips, and exported metadata consistent with the validated configuration.
 
@@ -38,8 +38,8 @@ Detrending can materially affect long-period estimates: rolling mean can suppres
 
 ## User-facing behavior
 
-Show the interpreted time basis, interval, unit, coverage, aggregation and gap policy in Data Setup. Distinguish blocking errors from warnings. Explain the issue and the field or setting needed to resolve it. Never silently change a material analytical assumption. Include the same information in exported metadata where practical.
+Show the interpreted time basis, interval, unit, coverage, aggregation and gap policy in Time model. Distinguish blocking errors from warnings. Explain the issue and the field or setting needed to resolve it. Never silently change a material analytical assumption. Include the same information in exported metadata where practical.
 
 ## Acceptance checks
 
-Test clean, duplicated, irregular, missing, constant, short, and filtered inputs. Test source aggregation and data reduction separately from duplicates visible to Fobi. Verify that two series with different coverage are reported separately and that comparisons use a shared time basis.
+Test clean, duplicated, irregular, missing, constant, short, and filtered inputs. Test source aggregation and data reduction separately from duplicates visible to Fobi. Verify that one Values field is required and that residual/original comparisons use the same prepared time basis.

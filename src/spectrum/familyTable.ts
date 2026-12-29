@@ -2,6 +2,7 @@ import * as d3 from "d3";
 import type { SpectrumBin } from "../analysis/fourier";
 import { FamilyView, familyRepresentative } from "./spectrumFamilies";
 import { singularTimeUnit } from "../analysis/timeLabels";
+import { appendCloseIcon } from "../ui/closeIcon";
 
 import type { VisibilityAction } from "./familyVisibility";
 
@@ -86,8 +87,9 @@ export class FamilyTable {
         });
     button(headerActions.node()!, "Reset visibility", "Show all families and overtones", "restore",
       () => this.action({ kind: "restore" })).classed("fobi-reset-visibility", true);
-    button(headerActions.node()!, "×", "Close families", "close", () => this.close())
+    const closeButton = button(headerActions.node()!, "", "Close families", "close", () => this.close())
       .classed("fobi-close-button", true);
+    appendCloseIcon(closeButton.node()!);
     this.panel.append("p").text("Choose what the chart shows. Fits, residuals and CSV export are not affected.");
     if (!view.index.families.length) {
       this.panel.append("p").text("No grouped peaks detected.");

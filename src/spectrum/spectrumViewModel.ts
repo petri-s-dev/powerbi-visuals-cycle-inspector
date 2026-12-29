@@ -40,7 +40,7 @@ export interface SpectrumRenderContextInput {
   compareOriginal: boolean;
 }
 
-/** Derive inspector inputs and cache keys from a confirmed analysis without changing visual state. */
+/** Derive inspector inputs and cache keys from a ready analysis without changing visual state. */
 export function deriveSpectrumUpdateViewModel(
   analysis: ReadyVisualAnalysis,
   spectrumSettings: VisualFormattingSettingsModel["spectrumCard"],

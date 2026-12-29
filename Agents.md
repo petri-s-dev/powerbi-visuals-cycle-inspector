@@ -19,7 +19,7 @@
 - `src/analysis/` — DataView extraction, time preparation, Fourier calculations, and cycle mathematics
 - `src/spectrum/` — Spectrum state, chart rendering, families, and zoom
 - `src/inspector/` — Cycle inspector and time views
-- `src/ui/` — Setup/settings panels and shared DOM/host helpers
+- `src/ui/` — Time model/settings panels and shared DOM/host helpers
 - `test/` — Tests mirroring the source feature folders
 - `capabilities.json` — Defines dataRoles, dataViewMappings, and formatting pane objects
 - `pbiviz.json` — Visual metadata, API version, and external JS/CSS references
@@ -40,7 +40,7 @@
 - **Formatting Pane Sync:** Whenever adding or modifying a formatting property, update both `capabilities.json` and `src/settings.ts` so they remain strictly in sync.
 - **DataView Safety:** Always safely guard against empty or partial `options.dataViews` (e.g., when a user drags only one field into a multi-field visual) before accessing `categorical` or `table` data.
 - **Dependencies:** Prefer `d3` and official `powerbi-visuals-utils-*` packages. Do not install heavy UI frameworks or new npm packages without asking first. Use only public, reviewable npm packages; never add source code for a second Power BI visual to this repository (AppSource review rule).
-- **Rendering Events (`[Cert]`):** Call `this.events.renderingStarted(options)` as the first line of `update()`, before any work that can throw. After `renderingStarted`, every exit path must execute exactly one completion call: `renderingFinished(options)` as the final code of a successful update (run `host.refreshHostData()` etc. before it, never after) or `renderingFailed(options, reason)`. Deferred DOM work belonging to an `update()` (such as the initial-setup timer) must not leave an unpaired post-finish DOM update. Do not rethrow from `update` catch blocks into Power BI's console. Use `this.events` directly (non-optional field), not `this.events?.`.
+- **Rendering Events (`[Cert]`):** Call `this.events.renderingStarted(options)` as the first line of `update()`, before any work that can throw. After `renderingStarted`, every exit path must execute exactly one completion call: `renderingFinished(options)` as the final code of a successful update (run `host.refreshHostData()` etc. before it, never after) or `renderingFailed(options, reason)`. Deferred DOM work belonging to an `update()` must not leave an unpaired post-finish DOM update. Do not rethrow from `update` catch blocks into Power BI's console. Use `this.events` directly (non-optional field), not `this.events?.`.
 - **Zero Console Errors (`[Cert]`):** No JavaScript exceptions or `console.error` output for any input, including malformed or partial data. Handle bad input with graceful UI states (and `renderingFailed` for genuine render failures); never tell users to check the browser console.
 - **Context Menu (`[Host/QA]`):** AppSource policy 1180.2 and Microsoft's context-menu doc require the Power BI context menu; leaving right-click untouched is not a substitute. Wire root `contextmenu` handling via `host.createSelectionManager().showContextMenu(...)` with `event.preventDefault()`, preserving Fobi's local-selection (non-cross-filtering) contract until verified otherwise, and support touch long-press. See `plan/ui-style-guide.md` §3.
 - **Lifecycle Teardown (`[Host/QA]`):** Implement `destroy()` to clear pending timers and dispose gesture/render handles so removed instances and page switches never leave detached-DOM work running.

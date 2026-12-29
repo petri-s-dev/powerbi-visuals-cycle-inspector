@@ -1,5 +1,5 @@
 import powerbi from "powerbi-visuals-api";
-import { PreparedSeries, TimeModel } from "./timeModel";
+import { PreparedSeries, TimeModel, TimeInputType } from "./timeModel";
 
 export type TimeData =
   | { ok: false; message: string }
@@ -7,12 +7,41 @@ export type TimeData =
 
 export type TimestampMode = "auto" | "calendar" | "elapsed";
 
-/** Calendar dates use day ordinals so local daylight-saving changes do not
- * create false gaps. Elapsed timestamps retain their original instants.
- */
+type TimeBasis = TimeModel["basis"];
+
+function isDateLike(value: unknown): boolean {
+  return value instanceof Date || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:$|[T\s])/.test(value));
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** Detect the shared Time or Index input from host metadata before inspecting values. */
+function detectBasis(source: powerbi.DataViewMetadataColumn | undefined, values: unknown[]): TimeBasis | null {
+  const type = source?.type;
+  if (type?.dateTime || type?.temporal) return "timestamp";
+  const present = values.filter((value) => value != null);
+  if (present.some(isDateLike)) return "timestamp";
+  if (type?.numeric || type?.integer) return "index";
+  if (present.length > 0 && present.every(isFiniteNumber)) return "index";
+  return null;
+}
+
+function indexPosition(raw: unknown, allowNumericStrings: boolean): number {
+  if (isFiniteNumber(raw)) return raw;
+  if (allowNumericStrings && typeof raw === "string" && raw.trim() !== "") {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : NaN;
+  }
+  return NaN;
+}
+
+/** Extract time or index positions and one measure value. inputType overrides automatic detection. */
 export function extractTimeData(
   view: powerbi.DataView | undefined,
   mode: TimestampMode = "auto",
+  inputType: TimeInputType = "auto",
 ): TimeData {
   const categorical = view?.categorical;
   if (view?.metadata?.segment) {
@@ -21,10 +50,14 @@ export function extractTimeData(
   const category = categorical?.categories?.[0];
   const values = categorical?.values;
   if (!category || !values?.length) {
-    return { ok: false, message: "Add Timestamp or Sample Index and at least one Value." };
+    return { ok: false, message: "Add Time or Index and one Values field." };
   }
-  const basis = category.source.roles?.sampleIndex ? "index" : "timestamp";
-  const dates = basis === "timestamp" ? category.values.map((raw) =>
+  const categoryValues = Array.isArray(category.values) ? category.values : [];
+  const basis = inputType === "auto" ? detectBasis(category.source, categoryValues) : inputType;
+  if (!basis) {
+    return { ok: false, message: "Time or Index must contain Date/DateTime values or numeric sample positions." };
+  }
+  const dates = basis === "timestamp" ? categoryValues.map((raw) =>
     raw instanceof Date ? raw : typeof raw === "string" ? new Date(raw) : new Date(NaN),
   ) : [];
   const utcMidnight = (d: Date) => d.getUTCHours() === 0 && d.getUTCMinutes() === 0 &&
@@ -41,24 +74,22 @@ export function extractTimeData(
   const positions = dates.map((d) => calendar
     ? allUtc ? d.getTime() : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
     : d.getTime());
-  const series: PreparedSeries[] = [];
-  for (const column of Array.from(values).slice(0, 2)) {
-    const observations: PreparedSeries["observations"] = [];
-    for (let i = 0; i < category.values.length; i++) {
-      const raw = category.values[i];
-      let position = NaN;
-      if (basis === "index") {
-        if (typeof raw === "number") position = raw;
-      } else {
-        position = positions[i];
-      }
-      const value = column.values[i];
-      if (!Number.isFinite(position) || (value != null && (typeof value !== "number" || !Number.isFinite(value)))) {
-        return { ok: false, message: "A timestamp, index, or value is invalid. Correct the delivered data before analysis." };
-      }
-      observations.push({ position, value: value == null ? NaN : value as number, sourceIndex: i });
-    }
-    series.push({ name: column.source.displayName || "Value", observations });
+  if (values.length > 1) {
+    return { ok: false, message: "Only one Values field is supported. Remove the extra Values field." };
   }
+  const column = values[0];
+  const observations: PreparedSeries["observations"] = [];
+  const columnValues = Array.isArray(column.values) ? column.values : [];
+  const allowNumericStrings = inputType === "index" || Boolean(category.source?.type?.numeric || category.source?.type?.integer);
+  for (let i = 0; i < categoryValues.length; i++) {
+    const raw = categoryValues[i];
+    const position = basis === "index" ? indexPosition(raw, allowNumericStrings) : positions[i];
+    const value = columnValues[i];
+    if (!Number.isFinite(position) || (value != null && (typeof value !== "number" || !Number.isFinite(value)))) {
+      return { ok: false, message: "Time or Index and Values must contain valid entries. Correct the delivered data before analysis." };
+    }
+    observations.push({ position, value: value == null ? NaN : value as number, sourceIndex: i });
+  }
+  const series: PreparedSeries[] = [{ name: column.source.displayName || "Values", observations }];
   return { ok: true, basis, clock, series };
 }

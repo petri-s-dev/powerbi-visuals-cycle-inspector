@@ -102,7 +102,7 @@ describe("preparation policies", () => {
     data[0].observations.forEach((p) => { p.position = Date.UTC(2024, 0, 1) + p.position * DAY; });
     data[0].observations.splice(3, 1);
     const result = prepareTimeSeries(data, "timestamp", config, "calendar",
-      policy({ gaps: "zero", expectedInterval: 1 }));
+      policy({ gaps: "zero", expectedIntervalMode: "manual", expectedInterval: 1 }));
     expect(result.ready).toBe(true);
     if (result.ready) {
       expect(result.diagnostics[0].missing).toBe(1);
@@ -110,13 +110,28 @@ describe("preparation policies", () => {
     }
     data[0].observations[4].position += 1000;
     expect(prepareTimeSeries(data, "timestamp", config, "calendar",
-      policy({ gaps: "zero", expectedInterval: 1 })).ready).toBe(false);
+      policy({ gaps: "zero", expectedIntervalMode: "manual", expectedInterval: 1 })).ready).toBe(false);
+  });
+
+  test("uses Auto inference unless Manual is selected", () => {
+    const data = indexed();
+    data[0].observations.forEach((p) => { p.position = Date.UTC(2024, 0, 1) + p.position * DAY; });
+    const auto = prepareTimeSeries(data, "timestamp", config, "calendar",
+      policy({ expectedIntervalMode: "auto", expectedInterval: 30, expectedUnit: "minutes" }));
+    expect(auto.ready).toBe(true);
+    if (auto.ready) expect(auto.time.interval).toBe(1);
+
+    const manual = prepareTimeSeries(data, "timestamp", config, "calendar",
+      policy({ expectedIntervalMode: "manual", expectedInterval: 2 }));
+    expect(manual.ready).toBe(false);
+    expect(prepareTimeSeries(data, "timestamp", config, "calendar",
+      policy({ expectedIntervalMode: "manual", expectedInterval: 0 })).ready).toBe(false);
   });
 
   test("keeps the timestamp interval override independent of display units", () => {
     const data = indexed();
     data[0].observations.forEach((p) => { p.position = 1700000000000 + p.position * 1800000; });
-    const settings = policy({ expectedInterval: 30, expectedUnit: "minutes" });
+    const settings = policy({ expectedIntervalMode: "manual", expectedInterval: 30, expectedUnit: "minutes" });
     const hours = prepareTimeSeries(data, "timestamp", { ...config, unit: "hours" }, "elapsed", settings);
     const minutes = prepareTimeSeries(data, "timestamp", { ...config, unit: "minutes" }, "elapsed", settings);
     expect(hours.ready).toBe(true);
@@ -160,7 +175,7 @@ describe("preparation policies", () => {
       return { position: Date.parse(date), value: Number(value) };
     });
     const result = prepareTimeSeries([{ name: "Leads", observations }], "timestamp", config, "calendar",
-      policy({ gaps: "zero", expectedInterval: 1 }));
+      policy({ gaps: "zero", expectedIntervalMode: "manual", expectedInterval: 1 }));
     expect(result.ready).toBe(true);
     if (result.ready) {
       expect(result.time.count).toBe(730);

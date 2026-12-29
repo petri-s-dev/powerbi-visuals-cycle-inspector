@@ -50,7 +50,6 @@ function metadataKey(dataView: powerbi.DataView | undefined): string {
     (dataView?.metadata?.columns ?? []).map(columnKey),
     dataView?.metadata?.segment ?? null,
     dataView?.metadata?.dataReduction ?? null,
-    dataView?.metadata?.objects?.setup?.confirmation ?? null,
     dataView?.metadata?.isDataFilterApplied ?? null,
   ]);
 }
@@ -82,6 +81,7 @@ export function analysisSettingsKeys(settings: VisualFormattingSettingsModel): A
   const processing = settings.processingCard;
   const spectrum = settings.spectrumCard;
   const timeKey = [
+    String(time.inputType?.value?.value ?? "auto"),
     String(time.timestampMode.value?.value ?? "auto"),
     String(time.unit.value?.value ?? ""),
     time.sampleInterval.value,
@@ -94,6 +94,7 @@ export function analysisSettingsKeys(settings: VisualFormattingSettingsModel): A
     String(preparation.duplicates.value?.value ?? ""),
     String(preparation.gaps.value?.value ?? ""),
     preparation.holidays.value,
+    String(preparation.expectedIntervalMode?.value?.value ?? "auto"),
     preparation.expectedInterval.value,
     String(preparation.expectedUnit.value?.value ?? ""),
     preparation.maxInterpolationGap.value,
@@ -134,7 +135,6 @@ export class AnalysisCache<TSelection> {
   resolve(
     dataView: powerbi.DataView | undefined,
     settings: VisualFormattingSettingsModel,
-    localConfirmation: string,
     updateKind: AnalysisUpdateKind,
     analyze: () => AnalysisResult,
     createSelectionIds: (analysis: AnalysisResult) => TSelection,
@@ -156,14 +156,10 @@ export class AnalysisCache<TSelection> {
       const analysis = analyze();
       return { analysis, selectionIds: createSelectionIds(analysis) };
     }
-    const requestedAnalysisKey = JSON.stringify([settingsKeys.analysis, localConfirmation]);
+    const requestedAnalysisKey = settingsKeys.analysis;
     const sourceKey = settingsKeys.source;
     const dataMatches = cached?.dataKey === dataKey;
     const analysis = dataMatches && cached.analysisKey === requestedAnalysisKey ? cached.result : analyze();
-    // A ready result confirms the grid; store its effective key so the following update can reuse it.
-    const analysisKey = analysis.kind === "ready"
-      ? JSON.stringify([settingsKeys.analysis, analysis.setup.key])
-      : requestedAnalysisKey;
     const canReuseSelectionIds = analysis.kind === "ready"
       && !updateKind.isDataUpdate
       && cached?.result.kind === "ready"
@@ -172,7 +168,7 @@ export class AnalysisCache<TSelection> {
     const selectionIds = canReuseSelectionIds && cached
       ? cached.selectionIds
       : createSelectionIds(analysis);
-    this.entry = { dataView, inputKey, dataKey, analysisKey, sourceKey, result: analysis, selectionIds };
+    this.entry = { dataView, inputKey, dataKey, analysisKey: requestedAnalysisKey, sourceKey, result: analysis, selectionIds };
     return { analysis, selectionIds };
   }
 
