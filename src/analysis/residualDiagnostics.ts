@@ -1,5 +1,5 @@
 import type { CycleFit } from "./cycleFit";
-import { clampTimeRange, TimeRange } from "../inspector/inspectorTime";
+import { clampTimeRange, TimeRange } from "./timeGrid";
 
 export interface ResidualDeviation {
   index: number;

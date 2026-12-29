@@ -6,8 +6,8 @@
     "visualClassName": "Visual",
     "version": "1.0.0.0",
     "description": "Discover frequency patterns in numerical data",
-    "supportUrl": "https://github.com/petri-s-dev",
-    "gitHubUrl": "https://github.com/petri-s-dev"
+    "supportUrl": "https://github.com/petri-s-dev/powerbi-visuals-cycle-inspector/issues",
+    "gitHubUrl": "https://github.com/petri-s-dev/powerbi-visuals-cycle-inspector"
   },
   "apiVersion": "5.11.2",
   "author": {

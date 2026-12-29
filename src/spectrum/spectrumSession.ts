@@ -1,6 +1,6 @@
 import { computeUniformSpectrum } from "../analysis/fourier";
 import type { ProcessingOptions, SpectrumBin } from "../analysis/fourier";
-import type { AnalysisMode, InspectorData } from "../inspector/cycleInspector";
+import type { AnalysisMode, CycleAnalysisInput } from "../analysis/cycleAnalysis";
 import { MAX_RESIDUAL_LEVELS } from "../analysis/residualLevels";
 import type { ResidualLevel } from "../analysis/residualLevels";
 import { repeatsRemovedCycle } from "../analysis/residualHistory";
@@ -32,13 +32,13 @@ export interface OriginalSpectrumUpdate {
 export class SpectrumSession {
   private levelHistory: ResidualLevel[] = [];
   private isolatedLevel: ResidualLevel | null = null;
-  private originalData: InspectorData | null = null;
+  private originalData: CycleAnalysisInput | null = null;
   private originalSignature = "";
   private comparingOriginal = false;
 
   public get levels(): ResidualLevel[] { return this.levelHistory; }
   public get isolated(): ResidualLevel | null { return this.isolatedLevel; }
-  public get originalInspectorData(): InspectorData | null { return this.originalData; }
+  public get originalAnalysis(): CycleAnalysisInput | null { return this.originalData; }
   public get compareOriginal(): boolean { return this.comparingOriginal; }
   public get residual(): ResidualLevel | null {
     return this.levelHistory[this.levelHistory.length - 1] ?? null;
@@ -48,7 +48,7 @@ export class SpectrumSession {
   }
 
   /** Replace the original inputs and report whether selection and zoom must reset. */
-  public setOriginal(inspectorData: InspectorData, originalKey: string): OriginalSpectrumUpdate {
+  public setOriginal(analysis: CycleAnalysisInput, originalKey: string): OriginalSpectrumUpdate {
     const changed = originalKey !== this.originalSignature;
     const hadActiveLevel = changed && this.activeLevel !== null;
     if (changed) {
@@ -57,7 +57,7 @@ export class SpectrumSession {
       this.comparingOriginal = false;
     }
     this.originalSignature = originalKey;
-    this.originalData = inspectorData;
+    this.originalData = analysis;
     return { changed, hadActiveLevel };
   }
 

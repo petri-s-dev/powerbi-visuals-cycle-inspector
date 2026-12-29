@@ -1,5 +1,6 @@
 import type { SpectrumBin } from "../analysis/fourier";
-import { FamilyView, familyDomain, indexFamilies } from "./spectrumFamilies";
+import { indexFamilies } from "../analysis/families";
+import { FamilyView, familyDomain } from "./spectrumFamilies";
 
 /** Local plot visibility and the initial view. Manual zoom lives separately. */
 export class FamilyNavigator {

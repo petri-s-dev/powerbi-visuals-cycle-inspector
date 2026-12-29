@@ -1,7 +1,7 @@
 import { effectiveWelchLength } from "../../src/analysis/fourier";
 import { removedCycleLabel, repeatsRemovedCycle } from "../../src/analysis/residualHistory";
 import type { RemovedCycle } from "../../src/analysis/residualHistory";
-import { calendarCandidate } from "../../src/inspector/inspectorTime";
+import { calendarCandidate } from "../../src/analysis/timeGrid";
 import type { TimeModel } from "../../src/analysis/timeModel";
 
 const calendar: TimeModel = {

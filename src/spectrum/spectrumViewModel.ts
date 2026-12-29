@@ -1,5 +1,6 @@
 import { transformSamples } from "../analysis/fourier";
-import type { InspectorData } from "../inspector/cycleInspector";
+import { cycleAnalysisKey } from "../analysis/cycleAnalysis";
+import type { CycleAnalysisInput } from "../analysis/cycleAnalysis";
 import type { RenderContext } from "./chartRenderer";
 import type { ResidualLevel } from "../analysis/residualLevels";
 import type { VisualFormattingSettingsModel } from "../settings";
@@ -10,13 +11,13 @@ import {
   isFullDomain,
   isSameDomain,
   stepZoomDomain,
-} from "./zoomHistory";
-import type { ZoomDomain, ZoomScaleMode } from "./zoomHistory";
+} from "../ui/zoomHistory";
+import type { ZoomDomain, ZoomScaleMode } from "../ui/zoomHistory";
 
 export type ReadyVisualAnalysis = Extract<AnalysisResult, { kind: "ready" }>;
 
 export interface SpectrumUpdateViewModel {
-  inspectorData: InspectorData;
+  analysisData: CycleAnalysisInput;
   originalKey: string;
   zoomConfigKey: string;
   frequencySpacing: number;
@@ -40,13 +41,13 @@ export interface SpectrumRenderContextInput {
   compareOriginal: boolean;
 }
 
-/** Derive inspector inputs and cache keys from a ready analysis without changing visual state. */
+/** Derive analysis inputs and cache keys from a ready analysis without changing visual state. */
 export function deriveSpectrumUpdateViewModel(
   analysis: ReadyVisualAnalysis,
   spectrumSettings: VisualFormattingSettingsModel["spectrumCard"],
 ): SpectrumUpdateViewModel {
   const { time, primary, options: processingOptions } = analysis;
-  const inspectorData: InspectorData = {
+  const analysisData: CycleAnalysisInput = {
     values: transformSamples(analysis.primaryValues, processingOptions.logTransform),
     filledSlots: analysis.primaryFilledSlots,
     logTransform: processingOptions.logTransform,
@@ -54,18 +55,9 @@ export function deriveSpectrumUpdateViewModel(
     time,
     policy: analysis.policy,
     segmentLength: analysis.effectiveSegmentLength,
-    calendarSuggestions: spectrumSettings.calendarSuggestions.value,
-    showZoomSlider: spectrumSettings.zoomSlider?.value !== false,
     basis: processingOptions.logTransform ? "log1p of nonnegative values; negatives clipped" : "prepared values",
   };
-  const originalKey = JSON.stringify([
-    inspectorData.values,
-    inspectorData.filledSlots,
-    primary.map((bin) => [bin.frequency, bin.power, bin.harmonicGroup]),
-    time,
-    inspectorData.basis,
-    analysis.policy,
-  ]);
+  const originalKey = cycleAnalysisKey(analysisData);
   const minPeriod = Math.max(2, spectrumSettings.minPeriod.value || 2);
   const maxPeriod = Math.max(minPeriod + 1, spectrumSettings.maxPeriod.value || 90);
   const zoomConfigKey = JSON.stringify([
@@ -76,7 +68,7 @@ export function deriveSpectrumUpdateViewModel(
     Boolean(spectrumSettings.logXAxis?.value),
   ]);
   return {
-    inspectorData,
+    analysisData,
     originalKey,
     zoomConfigKey,
     frequencySpacing: 1 / (analysis.effectiveSegmentLength * time.interval),

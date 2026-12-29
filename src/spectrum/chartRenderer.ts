@@ -4,18 +4,18 @@ import { SpectrumBin } from "../analysis/fourier";
 import { TimeModel } from "../analysis/timeModel";
 import { FamilyView, isLobeVisible } from "./spectrumFamilies";
 import { makePowerScale, decibelTicks, PowerMode } from "./powerScale";
-import { DragMode, SparklinePoint, ZoomDomain, ZoomScaleMode, isFullDomain } from "./zoomHistory";
+import { DragMode, SparklinePoint, ZoomDomain, ZoomScaleMode, isFullDomain } from "../ui/zoomHistory";
 import {
-  DEFAULT_SLIDER_THEME,
   PlotZoomHandle,
   ZoomSliderHandle,
   ZoomSliderTheme,
   attachPlotZoomInteractions,
   handleZoomKeydown,
   renderZoomSlider,
-} from "./zoomControls";
+} from "../ui/zoomControls";
 import { removeD3Listeners } from "../ui/domLifecycle";
 import {
+  ThemeColors,
   applyThemeColors,
   resolveThemeColors,
   computeBarWidth,
@@ -71,7 +71,6 @@ export interface ChartZoomCallbacks {
 
 export class ChartRenderer {
   private host: IVisualHost;
-  private colorPalette: IColorPalette;
   private svg: d3.Selection<SVGSVGElement, unknown, null, undefined>;
   private chartGroup: d3.Selection<SVGGElement, unknown, null, undefined>;
   private interactionGroup: d3.Selection<SVGGElement, unknown, null, undefined>;
@@ -100,7 +99,6 @@ export class ChartRenderer {
     onFamilyInspect: (familyId: number) => void,
   ) {
     this.host = host;
-    this.colorPalette = host.colorPalette;
     this.zoomCallbacks = zoomCallbacks;
     this.onFamilyInspect = onFamilyInspect;
 
@@ -157,6 +155,11 @@ export class ChartRenderer {
     return this.plotZoom?.cancelActiveDrag() ?? false;
   }
 
+  /** Read through the host because Power BI can replace the palette object on theme changes. */
+  private get colorPalette(): IColorPalette {
+    return this.host.colorPalette;
+  }
+
   /** Use the host palette consistently for plot marks and family controls. */
   public familyColor(id: number, colorHarmonics: boolean): string {
     const palette = this.colorPalette as powerbi.extensibility.ISandboxExtendedColorPalette;
@@ -197,17 +200,26 @@ export class ChartRenderer {
     }, 1800);
   }
 
-  private sliderTheme(): ZoomSliderTheme {
-    const ext = this.colorPalette as powerbi.extensibility.ISandboxExtendedColorPalette;
-    if (!ext.isHighContrast) return DEFAULT_SLIDER_THEME;
+  private sliderTheme(theme: ThemeColors): ZoomSliderTheme {
+    if (theme.highContrast) {
+      return {
+        track: theme.background,
+        trackBorder: theme.axisText,
+        thumb: "transparent",
+        thumbBorder: theme.axisText,
+        handle: theme.axisText,
+        sparkline: theme.axisText,
+        sparklineFill: "transparent",
+      };
+    }
     return {
-      track: ext.background.value,
-      trackBorder: ext.foreground.value,
-      thumb: "transparent",
-      thumbBorder: ext.foreground.value,
-      handle: ext.foreground.value,
-      sparkline: ext.foreground.value,
-      sparklineFill: "transparent",
+      track: theme.selectedBackground,
+      trackBorder: theme.border,
+      thumb: theme.surface,
+      thumbBorder: theme.accent,
+      handle: theme.accent,
+      sparkline: theme.muted,
+      sparklineFill: theme.surface,
     };
   }
 
@@ -704,7 +716,7 @@ export class ChartRenderer {
         current: currentDomain,
         minSpan,
         mode: scaleMode,
-        theme: this.sliderTheme(),
+        theme: this.sliderTheme(theme),
         sparkline,
         label: "Spectrum period zoom slider",
         onPreview: (next) => this.zoomCallbacks.onPreview(next),

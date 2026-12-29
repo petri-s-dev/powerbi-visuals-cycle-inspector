@@ -1,4 +1,4 @@
-import { calendarCandidate, clampTimeRange, timeDate, weeklyPeakLabel } from "../../src/inspector/inspectorTime";
+import { calendarCandidate, clampTimeRange, timeDate, weeklyPeakLabel } from "../../src/analysis/timeGrid";
 import type { TimeModel } from "../../src/analysis/timeModel";
 
 const calendar: TimeModel = { label: "days", interval: 1, secondsPerUnit: 86400,

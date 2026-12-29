@@ -1,8 +1,8 @@
 import type { SpectrumBin } from "./fourier";
 import type { CycleComponent } from "./cycleFit";
 import type { TimeModel } from "./timeModel";
-import { calendarCandidate } from "../inspector/inspectorTime";
-import { indexFamilies } from "../spectrum/spectrumFamilies";
+import { calendarCandidate } from "./timeGrid";
+import { indexFamilies } from "./families";
 
 export const MAX_COMPONENTS = 12;
 export interface CombinedFamily {

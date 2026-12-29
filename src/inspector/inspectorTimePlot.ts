@@ -1,6 +1,6 @@
 import * as d3 from "d3";
 import type { ContextMenuHandler, ContextMenuSelectionId } from "../ui/contextMenu";
-import { clampTimeRange, timeDate, TimeRange } from "./inspectorTime";
+import { clampTimeRange, timeDate, TimeRange } from "../analysis/timeGrid";
 import type { TimeModel } from "../analysis/timeModel";
 import {
   DragMode,
@@ -13,14 +13,14 @@ import {
   isSameDomain,
   panZoomDomain,
   stepZoomDomain,
-} from "../spectrum/zoomHistory";
+} from "../ui/zoomHistory";
 import { removeD3Listeners } from "../ui/domLifecycle";
 import {
   attachPlotZoomInteractions,
   handleZoomKeydown,
   renderZoomSlider,
   ZoomSliderHandle,
-} from "../spectrum/zoomControls";
+} from "../ui/zoomControls";
 
 export interface TimePlotOptions {
   time: TimeModel;
@@ -456,6 +456,9 @@ export function renderTimePlot(
       .attr("transform", `translate(${left},${plotHeight + 36})`);
     const sparkSeries = options.residual ? series[1] : series[0];
     const sparkline: SparklinePoint[] = sparkSeries.map((v, i) => ({ x: i * interval, y: v }));
+    const themeRoot = panel.node()?.closest<HTMLElement>(".fobi-container") ?? panel.node();
+    const themeStyles = themeRoot ? getComputedStyle(themeRoot) : null;
+    const cssColor = (name: string, fallback: string): string => themeStyles?.getPropertyValue(name).trim() || fallback;
     sliderHandle = renderZoomSlider({
       parent: sliderGroup,
       width: plotWidth,
@@ -464,15 +467,23 @@ export function renderTimePlot(
       current,
       minSpan,
       mode: "linear",
-      ...(highContrast ? { theme: {
-        track: "var(--fobi-surface, #fff)",
-        trackBorder: "var(--fobi-text, #334155)",
-        thumb: "var(--fobi-surface, #fff)",
-        thumbBorder: "var(--fobi-text, #334155)",
-        handle: "var(--fobi-text, #334155)",
-        sparkline: "var(--fobi-text, #334155)",
+      theme: highContrast ? {
+        track: cssColor("--fobi-surface", "#fff"),
+        trackBorder: cssColor("--fobi-text", "#334155"),
+        thumb: cssColor("--fobi-surface", "#fff"),
+        thumbBorder: cssColor("--fobi-text", "#334155"),
+        handle: cssColor("--fobi-text", "#334155"),
+        sparkline: cssColor("--fobi-text", "#334155"),
         sparklineFill: "transparent",
-      } } : {}),
+      } : {
+        track: cssColor("--fobi-selected-bg", "#e5e7eb"),
+        trackBorder: cssColor("--fobi-border", "#64748b"),
+        thumb: cssColor("--fobi-surface", "#ffffff"),
+        thumbBorder: cssColor("--fobi-accent", "#2563eb"),
+        handle: cssColor("--fobi-accent", "#2563eb"),
+        sparkline: cssColor("--fobi-muted", "#64748b"),
+        sparklineFill: cssColor("--fobi-surface", "#ffffff"),
+      },
       sparkline,
       label: "Time range zoom slider",
       onPreview: (next) => paintView(next),

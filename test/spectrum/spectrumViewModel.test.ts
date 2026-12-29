@@ -87,7 +87,7 @@ describe("spectrum view model", () => {
     expect(first.originalKey).toBe(second.originalKey);
     expect(first.zoomConfigKey).toBe(second.zoomConfigKey);
     expect(first.frequencySpacing).toBe(1 / 64);
-    expect(first.inspectorData.basis).toBe("log1p of nonnegative values; negatives clipped");
+    expect(first.analysisData.basis).toBe("log1p of nonnegative values; negatives clipped");
 
     const changedValues = deriveSpectrumUpdateViewModel(readyAnalysis({
       primaryValues: VALUES.map((value) => value + 1),

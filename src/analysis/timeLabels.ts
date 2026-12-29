@@ -6,9 +6,19 @@ const singularUnits: Record<string, string> = {
   samples: "sample", sessions: "session",
 };
 
+const shortUnits: Record<string, string> = {
+  days: "d", hours: "h", minutes: "min", seconds: "s", milliseconds: "ms",
+  microseconds: "µs", weeks: "wk", samples: "samples",
+};
+
 /** Return the singular display form for known time units. */
 export function singularTimeUnit(unit: string): string {
   return singularUnits[unit.toLowerCase()] ?? unit;
+}
+
+/** Return a compact axis/table unit abbreviation for known time units. */
+export function shortTimeUnit(unit: string): string {
+  return shortUnits[unit.toLowerCase()] ?? unit;
 }
 
 /** Format a quantity with the appropriate singular form for known time units. */

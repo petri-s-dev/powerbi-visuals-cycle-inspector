@@ -258,7 +258,7 @@ and sets CSS custom properties.
   hardcoded light-theme hex fills/borders (`#fff`, `#f1f5f9`, `#e2e8f0`, `#f3f2f1`)
   in components that render inside dark-themed overlays unless `.fobi-dark-theme`
   and `.fobi-high-contrast` override them with higher-or-equal specificity (check
-  nested selectors such as `.fobi-combined-editor th` or row `:hover` backgrounds,
+  nested selectors such as `.fobi-component-editor th` or row `:hover` backgrounds,
   where an outer `tr` background can be masked by opaque `td` backgrounds).
 - **`[Fobi UI]`** Do not use a border token as a primary data-mark fill (for example,
   bars filled with `var(--fobi-border)`). Choose `--fobi-primary` / `--fobi-accent`
@@ -396,7 +396,7 @@ When `colorPalette.isHighContrast` is true, limit colors to:
 - **`[Fobi UI]`** Page-level vs. local scrolling: root `.fobi-container` never
   scrolls horizontally. **Bounded, purposeful local table scroll wrappers are
   allowed and expected** (`.fobi-inspector-table-scroll { overflow-x: auto }`,
-  `.fobi-combined-table-scroll { max-height: 240px; overflow: auto }`). Do not ban
+  `.fobi-component-table-scroll { max-height: 270px; overflow: auto }`). Do not ban
   horizontal or inner table scrolling wholesale.
 - **`[Host/QA]`** Scrollbar quality (submission-testing): scrollbars must exist
   when needed, not be excessively wide/tall, and work at different visual sizes and
@@ -429,8 +429,8 @@ When `colorPalette.isHighContrast` is true, limit colors to:
 
 ## 9. Buttons, segmented controls and labels
 
-- **Segmented groups (`[Fobi UI]`):** Groups like `.fobi-inspector-scope` and
-  `.fobi-inspector-tabs` use a single outer frame (`flex-wrap: nowrap` inside the
+- **Segmented groups (`[Fobi UI]`):** Groups like `.fobi-inspector-views` and
+  `.fobi-inspector-time-modes` use a single outer frame (`flex-wrap: nowrap` inside the
   group for connected borders) with inset active outlines. Two failure modes to
   prevent:
   - **Mid-word slicing:** `inline-flex` with default `flex-shrink: 1` plus
@@ -438,11 +438,11 @@ When `colorPalette.isHighContrast` is true, limit colors to:
     group shrink narrower than its content and slice text with no ellipsis.
     Prevent with `flex-shrink: 0` (when the parent wraps) or an explicit narrow-width
     label strategy so the group never clips itself silently.
-  - **Label-width jitter:** Labels containing live counts (e.g. `Component set (12)`)
-    change width every time selection count changes. Prefer a stable concise label
-    (`Component set` or `Set (12)` in a fixed/tabular width slot, or omit count in
-    the tab and show count in the summary beside it) so neighboring buttons do not
-    jump on every click.
+  - **Label-width jitter:** Labels containing live counts (e.g. a tab labelled
+    `Component set (12)`) change width every time selection count changes. Prefer a
+    stable concise label (`Cycle profile`, `Time`, `Signal & fit`, `Residual`) and
+    show the count in the summary or component-table header beside it so neighboring
+    buttons do not jump on every click.
 - **Truncation vs. wrapping (`[Fobi UI]`):** Use the right rule per control type:
   - **Primary navigation, mode switches, destructive/restore actions** (`← Spectrum`,
     `Restore Original`, `Cycle profile`, `Residual`): label meaning must remain
@@ -557,8 +557,9 @@ and Service (track each item in `plan/roadmap.md`, unchecked until verified):
    across main plot (with/without comparison, with/without residual banner, with/
    without zoom slider), Families table open/expanded, Range popover, Analysis notes,
    Time model (manually opened and blocked states), Analysis and Chart display (all groups/help open), and
-   Cycle Inspector (Family and Component set scopes, all three tabs, Component Set
-   editor expanded, Largest deviations visible). Confirm no overlapping table
+   Cycle Inspector (Cycle profile and Time views, Signal & fit and Residual modes,
+   shared component table visible, Method & assumptions open, Largest deviations
+   visible). Confirm no overlapping table
    headers, no mid-word button slicing, no page-level horizontal scrollbar, and
    purposeful contained table scrollbars only.
 4. **Context menu and touch:** right-click on empty plot space, bars, overlays and

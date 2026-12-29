@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import type { InspectorData } from "../../src/inspector/cycleInspector";
+import type { CycleAnalysisInput } from "../../src/analysis/cycleAnalysis";
 import { computeUniformSpectrum } from "../../src/analysis/fourier";
 import type { ProcessingOptions } from "../../src/analysis/fourier";
 import type { RemovedCycle } from "../../src/analysis/residualHistory";
@@ -95,8 +95,8 @@ describe("SpectrumSession", () => {
 
   test("resets derived state only for a new original key and clears on demand", () => {
     const session = new SpectrumSession();
-    const firstData = {} as InspectorData;
-    const secondData = {} as InspectorData;
+    const firstData = {} as CycleAnalysisInput;
+    const secondData = {} as CycleAnalysisInput;
     expect(session.setOriginal(firstData, "first")).toEqual({ changed: true, hadActiveLevel: false });
 
     session.toggleCompareOriginal();
@@ -107,10 +107,10 @@ describe("SpectrumSession", () => {
     expect(session.setOriginal(secondData, "second")).toEqual({ changed: true, hadActiveLevel: true });
     expect(session.activeLevel).toBeNull();
     expect(session.compareOriginal).toBe(false);
-    expect(session.originalInspectorData).toBe(secondData);
+    expect(session.originalAnalysis).toBe(secondData);
 
     session.clear();
-    expect(session.originalInspectorData).toBeNull();
+    expect(session.originalAnalysis).toBeNull();
     expect(session.levels).toHaveLength(0);
     expect(session.activeLevel).toBeNull();
   });

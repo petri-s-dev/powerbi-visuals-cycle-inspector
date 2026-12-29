@@ -1,4 +1,4 @@
-import { cycleRangeLabel, timeQuantity } from "../../src/analysis/timeLabels";
+import { cycleRangeLabel, shortTimeUnit, timeQuantity } from "../../src/analysis/timeLabels";
 import type { TimeModel } from "../../src/analysis/timeModel";
 
 const hourly: TimeModel = {
@@ -10,6 +10,8 @@ describe("time labels", () => {
     expect(timeQuantity(1, "days")).toBe("1 day");
     expect(timeQuantity(2, "days")).toBe("2 days");
     expect(timeQuantity(1, "ticks")).toBe("1 ticks");
+    expect(shortTimeUnit("Days")).toBe("d");
+    expect(shortTimeUnit("ticks")).toBe("ticks");
   });
 
   it("converts sample ranges using the grid interval", () => {

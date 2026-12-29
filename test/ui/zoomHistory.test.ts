@@ -9,7 +9,7 @@ import {
   normalizedToDomain,
   panZoomDomain,
   stepZoomDomain,
-} from "../../src/spectrum/zoomHistory";
+} from "../../src/ui/zoomHistory";
 
 describe("zoom history", () => {
   it("returns through previous zooms to the family view", () => {

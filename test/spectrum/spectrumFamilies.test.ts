@@ -1,5 +1,6 @@
 import type { SpectrumBin } from "../../src/analysis/fourier";
-import { familyDomain, indexFamilies, isLobeVisible, FamilyView } from "../../src/spectrum/spectrumFamilies";
+import { indexFamilies } from "../../src/analysis/families";
+import { familyDomain, isLobeVisible, FamilyView } from "../../src/spectrum/spectrumFamilies";
 
 function bin(frequency: number, power: number, group = -1, order = 1): SpectrumBin {
   return { frequency, period: 1 / frequency, power, isPeak: group >= 0,

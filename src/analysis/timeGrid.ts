@@ -1,4 +1,4 @@
-import type { TimeModel } from "../analysis/timeModel";
+import type { TimeModel } from "./timeModel";
 
 export type TimeRange = [number, number];
 

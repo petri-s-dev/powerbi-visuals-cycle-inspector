@@ -3,7 +3,7 @@ import { SpectrumBin } from "../analysis/fourier";
 import { TimeModel } from "../analysis/timeModel";
 import type { PreparationPolicy, SeriesDiagnostics } from "../analysis/preparation";
 import { RemovedCycle, removedCycleLabel } from "../analysis/residualHistory";
-import type { DragMode, ZoomDomain } from "./zoomHistory";
+import type { DragMode, ZoomDomain } from "../ui/zoomHistory";
 import { removeD3Listeners } from "../ui/domLifecycle";
 
 export interface SpectrumZoomState {

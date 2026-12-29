@@ -34,8 +34,10 @@ import {
   isSameDomain,
   panZoomDomain,
   stepZoomDomain,
-} from "./spectrum/zoomHistory";
-import { AnalysisMode, CycleInspector, InspectorData } from "./inspector/cycleInspector";
+} from "./ui/zoomHistory";
+import { CycleInspector } from "./inspector/cycleInspector";
+import type { InspectorOptions } from "./inspector/inspectorModel";
+import type { AnalysisMode, CycleAnalysisInput } from "./analysis/cycleAnalysis";
 import { ResidualLevel, signalVariation } from "./analysis/residualLevels";
 import { SpectrumSession } from "./spectrum/spectrumSession";
 import {
@@ -87,7 +89,7 @@ export class Visual implements IVisual {
   private get levels(): ResidualLevel[] { return this.session.levels; }
   // Alternative display level showing only selected fitted oscillations; never part of the residual chain.
   private get isolated(): ResidualLevel | null { return this.session.isolated; }
-  private get originalInspectorData(): InspectorData | null { return this.session.originalInspectorData; }
+  private get originalAnalysis(): CycleAnalysisInput | null { return this.session.originalAnalysis; }
   private get compareOriginal(): boolean { return this.session.compareOriginal; }
   private processingOptions: ProcessingOptions | null = null;
   private peakMetadata: { diagnostics: import("./analysis/preparation").SeriesDiagnostics[]; policy: PreparationPolicy } | null = null;
@@ -379,7 +381,7 @@ export class Visual implements IVisual {
       this.frequencySpacing = viewModel.frequencySpacing;
       this.processingOptions = procOpts;
       this.peakMetadata = { diagnostics: analysis.diagnostics, policy: analysis.policy };
-      const originalUpdate = this.session.setOriginal(viewModel.inspectorData, viewModel.originalKey);
+      const originalUpdate = this.session.setOriginal(viewModel.analysisData, viewModel.originalKey);
       if (originalUpdate.changed && originalUpdate.hadActiveLevel) this.zoomHistory.clear();
       this.configureInspector();
       this.peakDrawer.setResidualActive(this.activeLevel !== null, this.activeLevel?.label, this.activeLevel?.frequencies,
@@ -641,18 +643,28 @@ export class Visual implements IVisual {
 
   /** Keep inspector inputs aligned with the spectrum currently displayed. */
   private configureInspector(): void {
-    if (!this.originalInspectorData) return;
-    const original = this.originalInspectorData;
-    this.inspector.configure({
+    if (!this.originalAnalysis) return;
+    const original = this.originalAnalysis;
+    const data: CycleAnalysisInput = {
       ...original,
       values: this.activeLevel?.values ?? original.values,
       bins: this.activeLevel?.bins ?? original.bins,
-      selectionIds: this.activeLevel === null ? this.sourceSelectionIds : undefined,
       level: this.levels.length,
       isolated: this.isolated !== null,
       originalVariation: signalVariation(original.values),
       removedCycles: this.residual?.cycles,
-    });
+    };
+    const rootNode = this.root.node();
+    const viewportWidth = rootNode?.clientWidth || Number.parseFloat(this.root.style("width")) || undefined;
+    const viewportHeight = rootNode?.clientHeight || Number.parseFloat(this.root.style("height")) || undefined;
+    const options: InspectorOptions = {
+      selectionIds: this.activeLevel === null ? this.sourceSelectionIds : undefined,
+      calendarSuggestions: this.formattingSettings.spectrumCard.calendarSuggestions.value,
+      showZoomSlider: this.formattingSettings.spectrumCard.zoomSlider?.value !== false,
+      viewportWidth,
+      viewportHeight,
+    };
+    this.inspector.configure(data, options);
   }
 
   /** Recompute the displayed primary spectrum either after subtracting fitted waves
