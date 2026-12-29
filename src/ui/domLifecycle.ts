@@ -9,7 +9,7 @@ const D3_EVENT_TYPES = [
 // D3 only removes the matching namespace; keep this list aligned with the visual's event names.
 const D3_NAMESPACES = [
   "clear", "clearSelection", "cursor", "dismissOverlays", "inspect",
-  "select", "selection", "tooltip", "zoompan",
+  "fobiSelect", "select", "selection", "tooltip", "zoompan",
 ] as const;
 
 /** Remove D3 listeners owned by a visual subtree during teardown or renderer replacement. */

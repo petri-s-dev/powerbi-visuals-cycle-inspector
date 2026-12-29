@@ -2,6 +2,7 @@ import * as d3 from "d3";
 import type { VisualFormattingSettingsModel } from "../settings";
 import { appendCloseIcon } from "./closeIcon";
 import type { SettingsChange, SettingsReset } from "./settingsChange";
+import { FobiSelect } from "./fobiSelect";
 
 /** Present chart-only display and scaling settings in a separate panel. */
 export class ChartSettings {
@@ -10,10 +11,13 @@ export class ChartSettings {
   private open = false;
   private expanded = new Set<string>();
   private settings: VisualFormattingSettingsModel | null = null;
+  private container: HTMLElement;
+  private selects: FobiSelect[] = [];
 
   constructor(root: d3.Selection<HTMLDivElement, unknown, null, undefined>,
     private change: SettingsChange, private onOpen: () => void, private resetSettings: SettingsReset,
     buttonHost: d3.Selection<HTMLDivElement, unknown, null, undefined> = root) {
+    this.container = root.node()!;
     this.button = buttonHost.append("button").classed("fobi-chart-button", true)
       .attr("type", "button").attr("aria-expanded", "false")
       .attr("title", "Change chart display and scaling").text("Chart display")
@@ -36,12 +40,22 @@ export class ChartSettings {
 
   close(): void { this.open = false; this.render(); }
 
+  public dispose(): void {
+    this.disposeSelects();
+  }
+
+  private disposeSelects(): void {
+    this.selects.forEach((select) => select.dispose());
+    this.selects = [];
+  }
+
   private render(focus = false): void {
     this.button.attr("aria-expanded", String(this.open));
     this.panel.style("display", this.open ? "block" : "none");
-    if (!this.open || !this.settings) return;
     const active = document.activeElement as HTMLElement | null;
     const key = active && this.panel.node()?.contains(active) ? active.dataset.key : undefined;
+    this.disposeSelects();
+    if (!this.open || !this.settings) return;
     this.panel.selectAll<HTMLDetailsElement, unknown>("details[data-section]").each((_, i, nodes) => {
       const details = nodes[i];
       if (details.open) this.expanded.add(details.dataset.section!);
@@ -99,11 +113,16 @@ export class ChartSettings {
       "Show each series relative to its highest peak.");
     const scaleKey = "spectrum.powerScale";
     const { row: scaleRow, labelWrap: scaleLabel } = fieldRow(power, "Power scale", scaleKey);
-    const select = scaleRow.append("select").attr("id", scaleKey).attr("data-key", scaleKey);
-    select.selectAll("option").data([["sqrt", "Square root"], ["linear", "Linear"], ["log", "Logarithmic (dB)"]])
-      .enter().append("option").attr("value", (d) => d[0]).text((d) => d[1]);
-    select.property("value", String(display.powerScale.value?.value ?? "sqrt")).on("change", (event: Event) =>
-      this.change("spectrum", { powerScale: (event.target as HTMLSelectElement).value }));
+    this.selects.push(new FobiSelect(scaleRow, {
+      id: scaleKey,
+      dataKey: scaleKey,
+      value: String(display.powerScale.value?.value ?? "sqrt"),
+      options: [["sqrt", "Square root"], ["linear", "Linear"], ["log", "Logarithmic (dB)"]]
+        .map(([value, label]) => ({ value, label })),
+      onChange: (value) => this.change("spectrum", { powerScale: value }),
+      container: this.container,
+      ariaLabel: "Power scale",
+    }));
     details(scaleLabel, {
       id: "chart-scale",
       label: "Help with display scaling",

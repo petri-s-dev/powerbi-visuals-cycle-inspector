@@ -5,6 +5,7 @@ import type { PreparationPolicy, SeriesDiagnostics } from "../analysis/preparati
 import { renderTimeModelHealth } from "./timeModelSummary";
 import { appendCloseIcon } from "./closeIcon";
 import { timeQuantity } from "../analysis/timeLabels";
+import { FobiSelect } from "./fobiSelect";
 
 export interface TimeModelView {
   error?: string;
@@ -29,11 +30,14 @@ export class TimeModelSettings {
   private helpOpen = new Set<string>();
   private state: TimeModelView | null = null;
   private change: Change;
+  private container: HTMLElement;
+  private selects: FobiSelect[] = [];
 
   constructor(root: d3.Selection<HTMLDivElement, unknown, null, undefined>,
     change: Change, private onOpen: () => void = () => {},
     buttonHost: d3.Selection<HTMLDivElement, unknown, null, undefined> = root) {
     this.change = change;
+    this.container = root.node()!;
     this.button = buttonHost.append("button").classed("fobi-time-model-button", true)
       .attr("type", "button").attr("aria-expanded", "false").text("Time model")
       .on("click", () => { this.open = !this.open; if (this.open) this.onOpen(); this.render(true); });
@@ -67,12 +71,22 @@ export class TimeModelSettings {
     this.render(true);
   }
 
+  public dispose(): void {
+    this.disposeSelects();
+  }
+
+  private disposeSelects(): void {
+    this.selects.forEach((select) => select.dispose());
+    this.selects = [];
+  }
+
   private render(focus = false): void {
     this.button.attr("aria-expanded", String(this.open));
     this.panel.style("display", this.open ? "block" : "none");
-    if (!this.open || !this.state) return;
     const active = document.activeElement as HTMLElement | null;
     const key = active && this.panel.node()?.contains(active) ? active.dataset.key : undefined;
+    this.disposeSelects();
+    if (!this.open || !this.state) return;
     const s = this.state;
     this.panel.selectAll("*").remove();
     const header = this.panel.append("div").classed("fobi-panel-header", true);
@@ -100,11 +114,15 @@ export class TimeModelSettings {
       const inputId = `time-model-${object}-${property}`;
       const labelRow = row.append("div").classed("fobi-time-model-control-label", true);
       labelRow.append("label").attr("for", inputId).text(label);
-      const input = row.append("select").attr("id", inputId).attr("data-key", `${object}.${property}`);
-      input.selectAll("option").data(choices).enter().append("option")
-        .attr("value", (d) => d[0]).text((d) => d[1]);
-      input.property("value", value).on("change", (event: Event) =>
-        this.change(object, property, (event.target as HTMLSelectElement).value));
+      this.selects.push(new FobiSelect(row, {
+        id: inputId,
+        dataKey: `${object}.${property}`,
+        value,
+        options: choices.map(([choiceValue, label]) => ({ value: choiceValue, label })),
+        onChange: (nextValue) => this.change(object, property, nextValue),
+        container: this.container,
+        ariaLabel: label,
+      }));
       const hints: Record<string, string> = {
         timeBasis: "Calendar keeps every date. Business days skips weekends and listed holidays and measures cycles in sessions. It requires calendar dates.",
         duplicates: "Choose how to combine rows at the same time position. Power BI may already have combined source rows.",

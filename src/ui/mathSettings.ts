@@ -13,6 +13,7 @@ import {
   welchSegmentCount,
 } from "../analysis/welchSettings";
 import type { SettingsChange, SettingsReset } from "./settingsChange";
+import { FobiSelect } from "./fobiSelect";
 
 export interface MathView {
   timeModel: TimeModelView;
@@ -42,10 +43,13 @@ export class MathSettings {
   private expanded = new Set<string>();
   private view: MathView | null = null;
   private settings: VisualFormattingSettingsModel | null = null;
+  private container: HTMLElement;
+  private selects: FobiSelect[] = [];
 
   constructor(root: d3.Selection<HTMLDivElement, unknown, null, undefined>,
     private change: SettingsChange, private onOpen: () => void, private resetSettings: SettingsReset,
     buttonHost: d3.Selection<HTMLDivElement, unknown, null, undefined> = root) {
+    this.container = root.node()!;
     this.button = buttonHost.append("button").classed("fobi-math-button", true)
       .attr("type", "button").attr("aria-expanded", "false")
       .attr("title", "Change signal processing and spectrum calculation").text("Analysis")
@@ -69,12 +73,22 @@ export class MathSettings {
 
   close(): void { this.open = false; this.render(); }
 
+  public dispose(): void {
+    this.disposeSelects();
+  }
+
+  private disposeSelects(): void {
+    this.selects.forEach((select) => select.dispose());
+    this.selects = [];
+  }
+
   private render(focus = false): void {
     this.button.attr("aria-expanded", String(this.open));
     this.panel.style("display", this.open ? "block" : "none");
-    if (!this.open || !this.settings || !this.view) return;
     const active = document.activeElement as HTMLElement | null;
     const key = active && this.panel.node()?.contains(active) ? active.dataset.key : undefined;
+    this.disposeSelects();
+    if (!this.open || !this.settings || !this.view) return;
     this.panel.selectAll<HTMLDetailsElement, unknown>("details[data-section]").each((_, i, nodes) => {
       const details = nodes[i];
       if (details.open) this.expanded.add(details.dataset.section!);
@@ -150,12 +164,17 @@ export class MathSettings {
     });
     const detrendKey = "processing.detrendMode";
     const { row: detrend, labelWrap: detrendLabel } = fieldRow(signal, "Detrending", detrendKey);
-    const mode = detrend.append("select").attr("id", detrendKey).attr("data-key", detrendKey);
-    mode.selectAll("option").data([["linear", "Linear trend"], ["none", "None"], ["rolling", "Rolling mean"]])
-      .enter().append("option").attr("value", (d) => d[0]).text((d) => d[1]);
     const currentMode = String(proc.detrendMode.value?.value ?? "linear");
-    mode.property("value", currentMode).on("change", (event: Event) =>
-      this.change("processing", { detrendMode: (event.target as HTMLSelectElement).value }));
+    this.selects.push(new FobiSelect(detrend, {
+      id: detrendKey,
+      dataKey: detrendKey,
+      value: currentMode,
+      options: [["linear", "Linear trend"], ["none", "None"], ["rolling", "Rolling mean"]]
+        .map(([value, label]) => ({ value, label })),
+      onChange: (value) => this.change("processing", { detrendMode: value }),
+      container: this.container,
+      ariaLabel: "Detrending",
+    }));
     details(detrendLabel, {
       id: "detrend",
       label: "Help with detrending",
@@ -211,33 +230,27 @@ export class MathSettings {
       });
     }
     const selectedValue = automatic ? "auto" : hasAvailableManualSelection ? String(requested) : "legacy";
-    const welchSelect = welchRow.append("select").attr("id", welchKey).attr("data-key", welchKey)
-      .attr("aria-label", "Welch segment length");
-    welchSelect.selectAll("option").data(welchOptions).enter().append("option")
-      .attr("value", (d) => d.value).attr("disabled", (d) => d.disabled ? "disabled" : null)
-      .attr("title", (d) => d.title).text((d) => d.label);
-    welchSelect.property("value", selectedValue);
-    const syncWelchTitle = () => {
-      const selected = welchSelect.node()?.selectedOptions[0];
-      welchSelect.attr("title", selected?.textContent ?? "Welch segment length");
-    };
-    syncWelchTitle();
-    welchSelect.on("change", (event: Event) => {
-      const value = (event.target as HTMLSelectElement).value;
-      if (value === "auto") {
-        syncWelchTitle();
-        this.change("processing", { welchSegmentLengthAuto: true });
-        return;
-      }
-      const length = Number(value);
-      if (isWelchSegmentLength(length)) {
-        syncWelchTitle();
-        this.change("processing", { welchSegmentLength: length, welchSegmentLengthAuto: false });
-      } else {
-        welchSelect.property("value", selectedValue);
-        syncWelchTitle();
-      }
+    const welchSelect = new FobiSelect(welchRow, {
+      id: welchKey,
+      dataKey: welchKey,
+      value: selectedValue,
+      options: welchOptions,
+      onChange: (value) => {
+        if (value === "auto") {
+          this.change("processing", { welchSegmentLengthAuto: true });
+          return;
+        }
+        const length = Number(value);
+        if (isWelchSegmentLength(length)) {
+          this.change("processing", { welchSegmentLength: length, welchSegmentLengthAuto: false });
+        } else {
+          welchSelect.setValue(selectedValue);
+        }
+      },
+      container: this.container,
+      ariaLabel: "Welch segment length",
     });
+    this.selects.push(welchSelect);
     details(welchLabel, {
       id: "welch",
       label: "Help with Welch power",
@@ -256,8 +269,6 @@ export class MathSettings {
 
     const overlapKey = "processing.welchOverlap";
     const { row: overlapRow, labelWrap: overlapLabel } = fieldRow(welch, "Window overlap", overlapKey);
-    const overlapSelect = overlapRow.append("select").attr("id", overlapKey).attr("data-key", overlapKey)
-      .attr("aria-label", "Window overlap");
     const overlapOptions: Array<{ value: string; label: string }> = [
       { value: "0", label: "0% (none)" },
       { value: "0.25", label: "25%" },
@@ -267,12 +278,18 @@ export class MathSettings {
     ];
     if (!overlapOptions.some((option) => Number(option.value) === overlap))
       overlapOptions.push({ value: String(overlap), label: `Custom · ${percentLabel(overlap)}` });
-    overlapSelect.selectAll("option").data(overlapOptions).enter().append("option")
-      .attr("value", (d) => d.value).text((d) => d.label);
-    overlapSelect.property("value", String(overlap)).on("change", (event: Event) => {
-      const next = Number((event.target as HTMLSelectElement).value);
-      if (Number.isFinite(next)) this.change("processing", { welchOverlap: next });
-    });
+    this.selects.push(new FobiSelect(overlapRow, {
+      id: overlapKey,
+      dataKey: overlapKey,
+      value: String(overlap),
+      options: overlapOptions,
+      onChange: (value) => {
+        const next = Number(value);
+        if (Number.isFinite(next)) this.change("processing", { welchOverlap: next });
+      },
+      container: this.container,
+      ariaLabel: "Window overlap",
+    }));
     details(overlapLabel, {
       id: "overlap",
       label: "Help with window overlap",

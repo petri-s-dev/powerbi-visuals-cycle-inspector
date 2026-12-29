@@ -788,6 +788,9 @@ export class Visual implements IVisual {
     if (this.destroyed) return;
     this.destroyed = true;
     this.analysisCache.clear();
+    this.timeModelSettings.dispose();
+    this.mathSettings.dispose();
+    this.chartSettings.dispose();
     this.contextMenu.dispose();
     this.chartRenderer.dispose();
     this.peakDrawer.dispose();
