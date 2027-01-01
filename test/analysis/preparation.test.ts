@@ -54,6 +54,16 @@ describe("preparation policies", () => {
       policy({ gaps: "interpolate", maxInterpolationGap: 1 })).ready).toBe(false);
   });
 
+  test("requires at least eight observed samples", () => {
+    const data: PreparedSeries[] = [{ name: "A", observations: [
+      { position: 0, value: 1 }, { position: 1, value: NaN }, { position: 2, value: 3 },
+      { position: 3, value: 4 }, { position: 4, value: 5 }, { position: 5, value: 6 },
+    ] }];
+    const result = prepareTimeSeries(data, "index", config);
+    expect(result.ready).toBe(false);
+    if (result.ready === false) expect(result.message).toBe("At least 8 observed samples per series are required.");
+  });
+
   test("does not extrapolate edge gaps", () => {
     const data = [...indexed(), ...indexed()];
     data[1].observations[0].value = NaN;

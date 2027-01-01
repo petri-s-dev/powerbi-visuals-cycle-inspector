@@ -174,7 +174,7 @@ export class CycleInspector {
     this.timeZoomHistory.clear();
   }
 
-  private isOpen(): boolean {
+  public isOpen(): boolean {
     return this.panel.style("display") !== "none";
   }
 

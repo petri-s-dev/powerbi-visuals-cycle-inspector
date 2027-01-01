@@ -1,4 +1,5 @@
 import type * as d3 from "d3";
+import { MISSING_SAMPLE_LABELS, REPEATED_POSITION_LABELS } from "../analysis/preparation";
 import { TIME_UNITS } from "../analysis/timeModel";
 import type { TimeModelView } from "../analysis/timeModelView";
 import { renderTimeModelHealth } from "./timeModelSummary";
@@ -80,7 +81,7 @@ export class TimeModelSettings extends SettingsPanel<TimeModelView> {
       const hints: Record<string, string> = {
         timeBasis: "Calendar keeps every date. Business days skips weekends and listed holidays and measures cycles in sessions. It requires calendar dates.",
         duplicates: "Choose how to combine rows at the same time position. Power BI may already have combined source rows.",
-        gaps: "Choose how to handle absent positions. Fill with zero only when absence means zero activity. Interpolation estimates values between observations. Excluding skips incomplete analysis segments.",
+        gaps: "Choose how to handle missing samples in the regular time grid. Fill with zero only when absence means zero activity. Linear interpolation estimates values between observations. Skip incomplete segments leaves out analysis segments that contain missing samples.",
         inputType: "Auto-detect uses host metadata and delivered values. Choose Timestamp or Sample index to override ambiguous host metadata.",
         expectedIntervalMode: "Auto infers the interval from delivered timestamps. Manual uses the positive interval and unit below.",
       };
@@ -105,14 +106,14 @@ export class TimeModelSettings extends SettingsPanel<TimeModelView> {
     select("Time basis", "preparation", "timeBasis", s.policy.timeBasis,
       [["calendar", "Calendar or elapsed time"], ["business", "Business days only"]]);
     select("Repeated positions", "preparation", "duplicates", s.policy.duplicates,
-      [["reject", "Stop and report duplicates"], ["sum", "Sum"], ["mean", "Average"], ["min", "Minimum"], ["max", "Maximum"]]);
+      Object.entries(REPEATED_POSITION_LABELS));
     select("Missing samples", "preparation", "gaps", s.policy.gaps,
-      [["reject", "Stop and report gaps"], ["zero", "Fill with zero"], ["interpolate", "Linear interpolation"], ["exclude", "Skip incomplete segments"]]);
+      Object.entries(MISSING_SAMPLE_LABELS));
     if (s.policy.gaps === "reject" && s.diagnostics?.some((d) => d.missing > 0))
       controls.append("p").classed("fobi-time-model-error", true).text(
-        "Missing times block analysis. If absence means zero activity, choose Fill with zero. Filters or missing source data can also create gaps.");
+        "Missing samples block analysis. If absence means zero activity, choose Fill with zero. Filters or missing source data can also create missing samples.");
     if (s.policy.gaps === "interpolate")
-      entry("Maximum interpolation gap (samples)", "preparation", "maxInterpolationGap", s.policy.maxInterpolationGap, true);
+      entry("Maximum missing samples to interpolate", "preparation", "maxInterpolationGap", s.policy.maxInterpolationGap, true);
     if (s.policy.timeBasis === "business")
       entry("Holidays (YYYY-MM-DD, comma separated)", "preparation", "holidays", s.policy.holidays);
     if (s.policy.expectedIntervalMode === "auto" && s.time && s.basis === "timestamp")

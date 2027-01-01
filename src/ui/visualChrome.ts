@@ -63,6 +63,14 @@ export class VisualChrome {
     }
   }
 
+  /** Close the status notes disclosure; returns true when it was open. */
+  public closeNotes(): boolean {
+    const details = this.statusBanner.select<HTMLDetailsElement>("details").node();
+    if (!details?.open) return false;
+    details.open = false;
+    return true;
+  }
+
   /** Close the status notes when a click lands outside the disclosure. */
   public closeNotesOutside(target: EventTarget | null): void {
     const details = this.statusBanner.select<HTMLDetailsElement>("details").node();

@@ -210,7 +210,15 @@ export class Visual implements IVisual {
       cancelActiveDrag: () => this.chartRenderer.cancelActiveDrag(),
       familyTable: this.familyTable,
       peakDrawer: this.peakDrawer,
-      closeNotes: (target) => this.shell.closeNotesOutside(target),
+      closeNotes: () => this.shell.closeNotes(),
+      closeNotesOutside: (target) => this.shell.closeNotesOutside(target),
+    });
+    // Keep plot shortcuts active from toolbar buttons, zoom controls and notes as well as the plot.
+    root.on("keydown.fobiZoom", (event: KeyboardEvent) => {
+      if (this.destroyed || this.inspector.isOpen()) return;
+      const target = event.target as Element | null;
+      if (target?.closest?.(".fobi-panel, .fobi-family-table, .fobi-range-popover, .fobi-export-menu")) return;
+      this.chartRenderer.handleKeydown(event);
     });
 
     // Reuse a retained update when the host recreates the container. Otherwise show

@@ -32,6 +32,15 @@
           "value": {
             "max": 1
           }
+        },
+        {
+          "timeOrIndex": {
+            "max": 1
+          },
+          "value": {
+            "min": 1,
+            "max": 1
+          }
         }
       ],
       "categorical": {
@@ -413,7 +422,7 @@
             "enumeration": [
               {
                 "value": "reject",
-                "displayName": "Report and stop"
+                "displayName": "Stop and report"
               },
               {
                 "value": "sum",
@@ -421,7 +430,7 @@
               },
               {
                 "value": "mean",
-                "displayName": "Mean"
+                "displayName": "Average"
               },
               {
                 "value": "min",
@@ -436,12 +445,12 @@
         },
         "gaps": {
           "displayName": "Missing Samples",
-          "description": "How missing positions in a regular time grid are handled.",
+          "description": "How missing samples in the regular time grid are handled.",
           "type": {
             "enumeration": [
               {
                 "value": "reject",
-                "displayName": "Report and stop"
+                "displayName": "Stop and report"
               },
               {
                 "value": "zero",
@@ -453,7 +462,7 @@
               },
               {
                 "value": "exclude",
-                "displayName": "Exclude incomplete segments"
+                "displayName": "Skip incomplete segments"
               }
             ]
           }
@@ -489,8 +498,8 @@
           }
         },
         "maxInterpolationGap": {
-          "displayName": "Maximum Interpolation Gap (samples)",
-          "description": "Longest run of missing samples that may be filled by linear interpolation.",
+          "displayName": "Maximum Missing Samples to Interpolate",
+          "description": "Longest run of consecutive missing samples that Linear interpolation will fill.",
           "type": {
             "numeric": true
           }

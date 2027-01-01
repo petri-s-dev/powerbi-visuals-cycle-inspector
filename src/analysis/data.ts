@@ -37,6 +37,11 @@ function indexPosition(raw: unknown, allowNumericStrings: boolean): number {
   return NaN;
 }
 
+function hasInvalidValues(column: powerbi.DataViewValueColumn): boolean {
+  const columnValues: unknown[] = Array.isArray(column.values) ? column.values : [];
+  return columnValues.some((value) => value != null && (typeof value !== "number" || !Number.isFinite(value)));
+}
+
 /** Extract time or index positions and one measure value. inputType overrides automatic detection. */
 export function extractTimeData(
   view: powerbi.DataView | undefined,
@@ -49,8 +54,15 @@ export function extractTimeData(
   }
   const category = categorical?.categories?.[0];
   const values = categorical?.values;
-  if (!category || !values?.length) {
-    return { ok: false, message: "Add Time or Index and one Values field." };
+  if (!category) {
+    if (!values?.length) return { ok: false, message: "Add Time or Index and one Values field." };
+    if (values.length > 1) {
+      return { ok: false, message: "Only one Values field is supported. Remove the extra Values field." };
+    }
+    if (hasInvalidValues(values[0])) {
+      return { ok: false, message: "Values must contain numeric entries. Correct the delivered data before analysis." };
+    }
+    return { ok: false, message: "Add one Time or Index field." };
   }
   const categoryValues = Array.isArray(category.values) ? category.values : [];
   const basis = inputType === "auto" ? detectBasis(category.source, categoryValues) : inputType;
@@ -71,24 +83,35 @@ export function extractTimeData(
     return { ok: false, message: "Calendar dates require midnight date values. Use elapsed time for timestamps with times." };
   }
   const clock: TimeModel["clock"] = basis === "index" ? "index" : calendar ? "calendar" : "elapsed";
-  const positions = dates.map((d) => calendar
-    ? allUtc ? d.getTime() : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
-    : d.getTime());
+  const allowNumericStrings = inputType === "index" || Boolean(category.source?.type?.numeric || category.source?.type?.integer);
+  const positions = basis === "index"
+    ? categoryValues.map((raw) => indexPosition(raw, allowNumericStrings))
+    : dates.map((d) => calendar
+      ? allUtc ? d.getTime() : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+      : d.getTime());
+  if (positions.some((position) => !Number.isFinite(position))) {
+    return {
+      ok: false,
+      message: values?.length
+        ? "Time or Index and Values must contain valid entries. Correct the delivered data before analysis."
+        : "Time or Index must contain valid entries. Correct the delivered data before analysis.",
+    };
+  }
+  if (!values?.length) {
+    return { ok: false, message: "Add one Values field." };
+  }
   if (values.length > 1) {
     return { ok: false, message: "Only one Values field is supported. Remove the extra Values field." };
   }
   const column = values[0];
-  const observations: PreparedSeries["observations"] = [];
   const columnValues = Array.isArray(column.values) ? column.values : [];
-  const allowNumericStrings = inputType === "index" || Boolean(category.source?.type?.numeric || category.source?.type?.integer);
+  const observations: PreparedSeries["observations"] = [];
   for (let i = 0; i < categoryValues.length; i++) {
-    const raw = categoryValues[i];
-    const position = basis === "index" ? indexPosition(raw, allowNumericStrings) : positions[i];
     const value = columnValues[i];
-    if (!Number.isFinite(position) || (value != null && (typeof value !== "number" || !Number.isFinite(value)))) {
+    if (value != null && (typeof value !== "number" || !Number.isFinite(value))) {
       return { ok: false, message: "Time or Index and Values must contain valid entries. Correct the delivered data before analysis." };
     }
-    observations.push({ position, value: value == null ? NaN : value as number, sourceIndex: i });
+    observations.push({ position: positions[i], value: value == null ? NaN : value as number, sourceIndex: i });
   }
   const series: PreparedSeries[] = [{ name: column.source.displayName || "Values", observations }];
   return { ok: true, basis, clock, series };

@@ -127,6 +127,7 @@ export class ChartRenderer {
   private onFamilyInspect: (familyId: number) => void;
   private disposed = false;
   private emptyState = false;
+  private keyState: { bounds: ZoomDomain; currentDomain: ZoomDomain; scaleMode: ZoomScaleMode } | null = null;
 
   constructor(
     root: d3.Selection<HTMLDivElement, unknown, null, undefined>,
@@ -142,7 +143,9 @@ export class ChartRenderer {
       .append("svg")
       .classed("fobi-svg", true)
       .attr("role", "img")
-      .attr("tabindex", "0")
+      // Mouse clicks focus the plot programmatically; keeping it out of the tab order
+      // lets Tab move between the visual's controls and escape without stopping on the chart.
+      .attr("tabindex", "-1")
       .attr("aria-label", "Fourier Periodicity Spectrum Chart");
 
     this.chartGroup = this.svg.append("g").classed("fobi-chart-group", true);
@@ -159,6 +162,23 @@ export class ChartRenderer {
 
   public focus(): void {
     if (!this.disposed) this.svg.node()?.focus();
+  }
+
+  /** Apply the shared spectrum zoom/pan shortcuts; returns true when the event was handled. */
+  public handleKeydown(event: KeyboardEvent): boolean {
+    if (this.disposed || this.emptyState || !this.keyState) return false;
+    const { bounds, currentDomain, scaleMode } = this.keyState;
+    return handleZoomKeydown(event, {
+      cancelDrag: () => this.cancelActiveDrag(),
+      zoomIn: () => this.zoomCallbacks.onZoomStep(1 / 1.5),
+      zoomOut: () => this.zoomCallbacks.onZoomStep(1.5),
+      panLeft: () => this.zoomCallbacks.onPanStep(-0.2),
+      panRight: () => this.zoomCallbacks.onPanStep(0.2),
+      reset: () => {
+        if (!isFullDomain(currentDomain, bounds, scaleMode)) this.zoomCallbacks.onReset();
+      },
+      back: () => this.zoomCallbacks.onBack(),
+    });
   }
 
   private clearInteractions(): void {
@@ -206,6 +226,7 @@ export class ChartRenderer {
   public showEmptyState(width: number, height: number, message: string): void {
     if (this.disposed) return;
     this.emptyState = true;
+    this.keyState = null;
     this.clearInteractions();
     this.sliderHandle?.dispose();
     this.sliderGroup.selectAll("*").remove();
@@ -248,14 +269,15 @@ export class ChartRenderer {
         sparklineFill: "transparent",
       };
     }
+    const tint = (color: string, weight: number) => d3.interpolateRgb(theme.surface, color)(weight);
     return {
-      track: theme.selectedBackground,
+      track: tint(theme.muted, 0.14),
       trackBorder: theme.border,
-      thumb: theme.surface,
+      thumb: tint(theme.accent, 0.4),
       thumbBorder: theme.accent,
       handle: theme.accent,
       sparkline: theme.muted,
-      sparklineFill: theme.surface,
+      sparklineFill: tint(theme.muted, 0.12),
     };
   }
 
@@ -288,22 +310,9 @@ export class ChartRenderer {
     const yTickCount = axisTickCounts(innerW, innerH).y;
     const domain = resolveChartDomain(time, settings, zoomDomain, familyView);
     const { bounds, xMin, xMax, currentDomain, useLogX, scaleMode, minSpan } = domain;
+    this.keyState = { bounds, currentDomain, scaleMode };
 
-    this.svg.attr("aria-label", "Spectrum chart. Drag to zoom, Shift+drag to pan, Ctrl+scroll to zoom, click a family to inspect its cycles, +/- to zoom.")
-      .on("keydown.select", (event: KeyboardEvent) => {
-        if (this.disposed || this.emptyState) return;
-        handleZoomKeydown(event, {
-          cancelDrag: () => this.cancelActiveDrag(),
-          zoomIn: () => this.zoomCallbacks.onZoomStep(1 / 1.5),
-          zoomOut: () => this.zoomCallbacks.onZoomStep(1.5),
-          panLeft: () => this.zoomCallbacks.onPanStep(-0.2),
-          panRight: () => this.zoomCallbacks.onPanStep(0.2),
-          reset: () => {
-            if (!isFullDomain(currentDomain, bounds, scaleMode)) this.zoomCallbacks.onReset();
-          },
-          back: () => this.zoomCallbacks.onBack(),
-        });
-      });
+    this.svg.attr("aria-label", "Spectrum chart. Drag to zoom, Shift+drag to pan, Ctrl+scroll to zoom, click a family to inspect its cycles, +/- to zoom.");
 
     this.chartGroup.selectAll("*").remove();
     const g = this.chartGroup.attr(

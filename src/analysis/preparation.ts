@@ -36,6 +36,16 @@ export const DEFAULT_POLICY: PreparationPolicy = {
   expectedIntervalMode: "auto", expectedInterval: 1, expectedUnit: "days", maxInterpolationGap: 3,
 };
 
+/** Shared user-facing labels so the Format pane, Time model panel and messages use the same words. */
+export const REPEATED_POSITION_LABELS: Record<PreparationPolicy["duplicates"], string> = {
+  reject: "Stop and report", sum: "Sum", mean: "Average", min: "Minimum", max: "Maximum",
+};
+
+export const MISSING_SAMPLE_LABELS: Record<PreparationPolicy["gaps"], string> = {
+  reject: "Stop and report", zero: "Fill with zero",
+  interpolate: "Linear interpolation", exclude: "Skip incomplete segments",
+};
+
 const DAY = 86400000;
 const MAX_SLOTS = 100000;
 
@@ -64,14 +74,14 @@ export function prepareTimeSeries(
   if (!["reject", "sum", "mean", "min", "max"].includes(policy.duplicates) ||
       !["reject", "zero", "interpolate", "exclude"].includes(policy.gaps) ||
       !["calendar", "business"].includes(policy.timeBasis))
-    return fail("Select valid preparation policies.");
+    return fail("Choose valid Data Preparation options.");
   if (!["auto", "manual"].includes(policy.expectedIntervalMode))
     return fail("Select a valid timestamp interval mode.");
   const manualInterval = policy.expectedIntervalMode === "manual";
   if (manualInterval && (!Number.isFinite(policy.expectedInterval) || policy.expectedInterval <= 0))
     return fail("Enter a positive timestamp interval for manual mode.");
   if (!Number.isSafeInteger(policy.maxInterpolationGap) || policy.maxInterpolationGap < 1)
-    return fail("Maximum interpolation gap must be a positive integer.");
+    return fail("Maximum missing samples to interpolate must be a positive integer.");
   if (basis === "index" && (!Number.isFinite(config.sampleInterval) || config.sampleInterval <= 0))
     return fail("Enter a positive sample interval.");
   if (basis === "index" && manualInterval)
@@ -225,16 +235,16 @@ export function prepareTimeSeries(
   });
   if (aggregationOverflow) return fail("An aggregation exceeded the numeric range. Rescale the input values.");
   if (diagnostics.some((d) => d.observed < 8))
-    return fail("At least 8 observed positions per series are required before filling gaps.", diagnostics);
+    return fail("At least 8 observed samples per series are required.", diagnostics);
   if (diagnostics.some((d) => d.duplicateRows > 0) && policy.duplicates === "reject")
-    return fail("Repeated positions detected. Select a duplicate aggregation policy or aggregate upstream.", diagnostics);
+    return fail("Repeated positions detected. In the Format pane, under Data Preparation, change Repeated Positions or aggregate upstream.", diagnostics);
   if (diagnostics.some((d) => d.missing > 0) && policy.gaps === "reject")
-    return fail("Missing intervals detected. Select a gap policy or correct the data.", diagnostics);
+    return fail("Missing samples detected. In the Format pane, under Data Preparation, change Missing Samples or correct the data.", diagnostics);
   for (let s = 0; s < series.length; s++) {
     const values = series[s].values;
     const d = diagnostics[s];
     if (policy.gaps === "interpolate" && d.longestGap > policy.maxInterpolationGap)
-      return fail("A gap exceeds the maximum interpolation length.", diagnostics);
+      return fail("A run of missing samples exceeds the interpolation limit. Increase Maximum missing samples to interpolate or choose another option.", diagnostics);
     for (let i = 0; i < count;) {
       if (Number.isFinite(values[i])) { i++; continue; }
       const start = i;
@@ -243,7 +253,7 @@ export function prepareTimeSeries(
         for (let j = start; j < i; j++) { values[j] = 0; series[s].filledSlots[j] = true; }
         d.filled += i - start;
       } else if (policy.gaps === "interpolate") {
-        if (start === 0 || i === count) return fail("Cannot interpolate an edge gap. Choose another policy.", diagnostics);
+        if (start === 0 || i === count) return fail("Missing samples at the start or end cannot be interpolated. Choose another option.", diagnostics);
         for (let j = start; j < i; j++) {
           values[j] = values[start - 1] + (values[i] - values[start - 1]) * (j - start + 1) / (i - start + 1);
           series[s].filledSlots[j] = true;
@@ -268,11 +278,11 @@ export function prepareTimeSeries(
     return fail("At least 8 usable samples per series are required.", diagnostics);
   const warnings: string[] = [];
   if (diagnostics.some((d) => d.duplicateRows > 0))
-    warnings.push(`Repeated rows aggregated using ${policy.duplicates}.`);
+    warnings.push(`Repeated positions combined using ${REPEATED_POSITION_LABELS[policy.duplicates].toLowerCase()}.`);
   if (diagnostics.some((d) => d.filled > 0))
-    warnings.push(`Missing samples filled using ${policy.gaps}.`);
+    warnings.push(policy.gaps === "zero" ? "Missing samples filled with zero." : "Missing samples filled by linear interpolation.");
   if (diagnostics.some((d) => d.excluded > 0))
-    warnings.push("Missing slots excluded jointly across series.");
+    warnings.push("Incomplete segments containing missing samples were skipped.");
   if (business) warnings.push("Business sessions are consecutive; weekends and declared holidays are excluded.");
   const origin = basis === "index" ? `Index ${positions[0]}`
     : clock === "calendar" ? new Date(min).toISOString().slice(0, 10)

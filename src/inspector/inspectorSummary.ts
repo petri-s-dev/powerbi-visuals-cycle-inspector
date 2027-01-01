@@ -1,5 +1,6 @@
 import * as d3 from "d3";
 import { fitCycles } from "../analysis/cycleFit";
+import { MISSING_SAMPLE_LABELS, REPEATED_POSITION_LABELS } from "../analysis/preparation";
 import type { ResolvedCycleFit } from "../analysis/cycleFitResolver";
 import { fitFrequency } from "../analysis/combinedCycles";
 import { weeklyPeakLabel } from "../analysis/timeGrid";
@@ -96,7 +97,7 @@ export function renderInspectorSummary(
   details.on("toggle", () => options.onMethodToggle(details.property("open")));
   details.append("summary").text("Method & assumptions");
   details.append("p").text(
-    `Basis: ${data.basis}, before detrending. Time: ${data.time.clock}, ${timeQuantity(data.time.interval, data.time.label)} per step. Origin: ${data.time.origin ?? "first grid position"}. Gaps: ${data.policy.gaps}. Repeats: ${data.policy.duplicates}.`);
+    `Basis: ${data.basis}, before detrending. Time: ${data.time.clock}, ${timeQuantity(data.time.interval, data.time.label)} per step. Origin: ${data.time.origin ?? "first grid position"}. Missing samples: ${MISSING_SAMPLE_LABELS[data.policy.gaps]}. Repeated positions: ${REPEATED_POSITION_LABELS[data.policy.duplicates]}.`);
   details.append("p").text("Peak detection is heuristic: local maxima above 1.5 times median power among displayed bins, grouped greedily from longest period using integer orders 2–6 within 6%. Search limits change candidate context and hide faster components without removing them from the signal. Nyquist candidates cannot be fitted because phase is unidentifiable. Family assignments are estimates; fits do not establish causation. Phase uses A cos(2πft + φ) from the origin.");
   details.append("p").text("The inspector jointly fits a linear trend and sine/cosine terms to prepared, optionally log-transformed values before detrending. The model is y(t) = b + mt + Σ[a cos(2πft) + c sin(2πft)]. Amplitude is √(a² + c²) and phase is atan2(−c, a). Fit R² includes trend. Cycle improvement compares squared error with a linear trend alone. RMSE is the square root of mean squared error. All metrics are in-sample on the transformed basis; no significance tests, degrees-of-freedom adjustment, or confidence or prediction intervals are computed.");
   details.append("p").text("Select families or individual peaks, up to 12 components. Peaks that align can reinforce one another; R² tends to increase as components are added, so compare RMSE as well. Selecting components after viewing the spectrum can overfit noise, and small in-sample improvements alone do not establish predictive value. Individual family waves show each family's contribution without the shared trend or level.");

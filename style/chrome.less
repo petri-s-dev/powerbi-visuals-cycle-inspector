@@ -123,6 +123,8 @@
 .fobi-status-banner {
   position: relative;
   display: inline-flex;
+  flex: 1 1 auto;
+  min-width: 0;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
@@ -156,9 +158,11 @@
   .fobi-status-notes {
     position: absolute;
     top: 100%;
-    right: 0;
-    width: min(320px, 85vw);
-    max-height: 150px;
+    left: 0;
+    right: auto;
+    width: min(320px, 100%);
+    max-height: min(220px, 55vh);
+    box-sizing: border-box;
     overflow: auto;
     white-space: normal;
     background: var(--fobi-surface, #fff);
@@ -169,6 +173,7 @@
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
     z-index: 6;
     ul { margin: 4px 0; padding-left: 18px; }
+    li + li { margin-top: 4px; }
   }
 }
 
@@ -267,7 +272,7 @@
   padding: 2px 8px;
   border: 1px solid var(--fobi-border, #cbd5e1);
   border-radius: 3px;
-  background: var(--fobi-surface, #fff);
+  background: color-mix(in srgb, var(--fobi-muted, #64748b) 8%, var(--fobi-surface, #fff));
   color: var(--fobi-text, #334155);
   cursor: pointer;
 

@@ -24,13 +24,39 @@ export interface OverlayDismissalOptions {
   cancelActiveDrag: () => boolean;
   familyTable: FamilyTableOverlay;
   peakDrawer: PeakDrawerOverlay;
-  closeNotes: (target: EventTarget | null) => void;
+  closeNotes: () => boolean;
+  closeNotesOutside: (target: EventTarget | null) => void;
 }
 
-/** Bind Escape drag cancellation and outside-click overlay dismissal on the visual root. */
+/** Bind Escape dismissal and outside-click overlay dismissal on the visual root. */
 export function bindOverlayDismissal(root: DivSelection, options: OverlayDismissalOptions): void {
   root.on("keydown.fobi", (event: KeyboardEvent) => {
-    if (event.key === "Escape" && options.cancelActiveDrag()) {
+    if (event.key !== "Escape") return;
+    if (options.cancelActiveDrag()) {
+      event.stopPropagation();
+      return;
+    }
+    const { familyTable, peakDrawer } = options;
+    if (peakDrawer.exportMenuOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      peakDrawer.closeExportMenu(true);
+      return;
+    }
+    if (peakDrawer.rangePopoverOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      peakDrawer.closePopover(true);
+      return;
+    }
+    if (familyTable.isOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      familyTable.close();
+      return;
+    }
+    if (options.closeNotes()) {
+      event.preventDefault();
       event.stopPropagation();
     }
   });
@@ -52,6 +78,6 @@ export function bindOverlayDismissal(root: DivSelection, options: OverlayDismiss
       && !peakDrawer.containsExportButton(target)) {
       peakDrawer.closeExportMenu(false);
     }
-    options.closeNotes(target);
+    options.closeNotesOutside(target);
   });
 }

@@ -3,6 +3,7 @@
  */
 
 import { formattingSettings } from "powerbi-visuals-utils-formattingmodel";
+import { MISSING_SAMPLE_LABELS, REPEATED_POSITION_LABELS } from "./analysis/preparation";
 import { TIME_UNITS } from "./analysis/timeModel";
 
 import FormattingSettingsCard = formattingSettings.SimpleCard;
@@ -17,6 +18,10 @@ function dropdown(
 ) {
   const items = choices.map(([value, displayName]) => ({ value, displayName }));
   return new formattingSettings.ItemDropdown({ name, displayName, description, items, value: items[0] });
+}
+
+function labelledOptions(labels: Record<string, string>): [string, string][] {
+  return Object.entries(labels);
 }
 
 function persistedValue(raw: unknown): unknown {
@@ -35,13 +40,10 @@ class PreparationCardSettings extends FormattingSettingsCard {
   timeBasis = dropdown("timeBasis", "Time Basis", [
     ["calendar", "Calendar / elapsed time"], ["business", "Business days (Mon–Fri)"],
   ], "Calendar keeps every date. Business days counts Monday–Friday sessions and excludes listed holidays.");
-  duplicates = dropdown("duplicates", "Repeated Positions", [
-    ["reject", "Report and stop"], ["sum", "Sum"], ["mean", "Mean"], ["min", "Minimum"], ["max", "Maximum"],
-  ], "How values at repeated time positions are combined before analysis.");
-  gaps = dropdown("gaps", "Missing Samples", [
-    ["reject", "Report and stop"], ["zero", "Fill with zero"],
-    ["interpolate", "Linear interpolation"], ["exclude", "Exclude incomplete segments"],
-  ], "How missing positions in a regular time grid are handled.");
+  duplicates = dropdown("duplicates", "Repeated Positions", labelledOptions(REPEATED_POSITION_LABELS),
+    "How values at repeated time positions are combined before analysis.");
+  gaps = dropdown("gaps", "Missing Samples", labelledOptions(MISSING_SAMPLE_LABELS),
+    "How missing samples in the regular time grid are handled.");
   holidays = new formattingSettings.TextInput({
     name: "holidays", displayName: "Excluded Holidays (YYYY-MM-DD, comma separated)",
     description: "Dates excluded when using Business days, formatted as YYYY-MM-DD and comma separated.",
@@ -65,8 +67,8 @@ class PreparationCardSettings extends FormattingSettingsCard {
     value: { value: "days", displayName: "Days" },
   });
   maxInterpolationGap = new formattingSettings.NumUpDown({
-    name: "maxInterpolationGap", displayName: "Maximum Interpolation Gap (samples)",
-    description: "Longest run of missing samples that may be filled by linear interpolation.",
+    name: "maxInterpolationGap", displayName: "Maximum Missing Samples to Interpolate",
+    description: "Longest run of consecutive missing samples that Linear interpolation will fill.",
     value: 3,
     options: {
       minValue: { type: powerbi.visuals.ValidatorType.Min, value: 1 },

@@ -93,4 +93,73 @@ describe("Power BI time or index data", () => {
   test("rejects ambiguous non-date, non-numeric input", () => {
     expect(extractTimeData(view(["not a date", "not numeric"], [1, 2])).ok).toBe(false);
   });
+
+  test("reports the time issue even when Values is not bound", () => {
+    const wrongType = extractTimeData({
+      categorical: {
+        categories: [{ source: { roles: { timeOrIndex: true }, type: { text: true } }, values: ["a", "b"] }],
+      },
+    } as unknown as powerbi.DataView);
+    expect(wrongType).toEqual({
+      ok: false,
+      message: "Time or Index must contain Date/DateTime values or numeric sample positions.",
+    });
+
+    const invalidEntry = extractTimeData({
+      categorical: {
+        categories: [{
+          source: { roles: { timeOrIndex: true }, type: { dateTime: true } },
+          values: [new Date(NaN), new Date(2024, 0, 1)],
+        }],
+      },
+    } as unknown as powerbi.DataView);
+    expect(invalidEntry).toEqual({
+      ok: false,
+      message: "Time or Index must contain valid entries. Correct the delivered data before analysis.",
+    });
+  });
+
+  test("asks for the missing field when only one role is bound", () => {
+    const timeOnly = extractTimeData({
+      categorical: {
+        categories: [{
+          source: { roles: { timeOrIndex: true }, type: { dateTime: true } },
+          values: [new Date(2024, 0, 1), new Date(2024, 0, 2)],
+        }],
+      },
+    } as unknown as powerbi.DataView);
+    expect(timeOnly).toEqual({ ok: false, message: "Add one Values field." });
+
+    const valueOnly = extractTimeData({
+      categorical: { categories: [], values: [{ source: { displayName: "Values" }, values: [1, 2] }] },
+    } as unknown as powerbi.DataView);
+    expect(valueOnly).toEqual({ ok: false, message: "Add one Time or Index field." });
+
+    const textValueOnly = extractTimeData({
+      categorical: { categories: [], values: [{ source: { displayName: "Values" }, values: ["x", "y"] }] },
+    } as unknown as powerbi.DataView);
+    expect(textValueOnly).toEqual({
+      ok: false,
+      message: "Values must contain numeric entries. Correct the delivered data before analysis.",
+    });
+
+    const duplicateValueOnly = extractTimeData({
+      categorical: {
+        categories: [],
+        values: [
+          { source: { displayName: "Values" }, values: [1, 2] },
+          { source: { displayName: "Other Values" }, values: [3, 4] },
+        ],
+      },
+    } as unknown as powerbi.DataView);
+    expect(duplicateValueOnly).toEqual({
+      ok: false,
+      message: "Only one Values field is supported. Remove the extra Values field.",
+    });
+
+    expect(extractTimeData(undefined)).toEqual({
+      ok: false,
+      message: "Add Time or Index and one Values field.",
+    });
+  });
 });

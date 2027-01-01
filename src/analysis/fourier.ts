@@ -147,7 +147,7 @@ export function computeUniformSpectrum(
       bins: [],
       sampleCount: samples.length,
       effectiveSegmentLength: segLen,
-      warnings: [...warnings, "No complete Welch segments remain. Reduce the window or choose another gap policy."],
+      warnings: [...warnings, "No complete Welch segments remain. Reduce the window or choose another Missing Samples option."],
       usedSegments: 0, skippedSegments,
     };
   }
@@ -155,7 +155,7 @@ export function computeUniformSpectrum(
   for (let k = 0; k < numFreqs; k++) {
     psd[k] /= segmentCount;
   }
-  if (skippedSegments > 0) warnings.push(`Excluded ${skippedSegments} incomplete Welch segments.`);
+  if (skippedSegments > 0) warnings.push(`Skipped ${skippedSegments} incomplete Welch segments.`);
   if (segmentCount < 3) warnings.push("Fewer than three usable Welch segments; the spectrum may be noisy.");
   if (options.maxPeriod / interval > segLen / 2)
     warnings.push("The requested range includes periods with fewer than two cycles per Welch segment. Long-period estimates are poorly resolved.");

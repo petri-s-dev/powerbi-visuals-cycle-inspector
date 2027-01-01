@@ -8,23 +8,23 @@ export function renderTimeModelHealth(element: HTMLDivElement, state: TimeModelV
   const section = panel.append("section").classed("fobi-panel-section", true);
   section.append("h3").text("Data health");
   if (state.time) {
-    const unit = state.time.clock === "session" ? "business sessions" : "time positions";
+    const unit = state.time.clock === "session" ? "business sessions" : "samples";
     section.append("p").text(`Grid interval · ${timeQuantity(state.time.interval, state.time.label)} · ${state.time.count} ${unit}`);
   }
   for (const diagnostic of state.diagnostics ?? []) {
     const card = section.append("div").classed("fobi-diagnostic-card", true);
     card.append("strong").text(diagnostic.name);
-    card.append("p").text(`${diagnostic.observed} of ${diagnostic.expected} expected positions have data.`);
+    card.append("p").text(`${diagnostic.observed} of ${diagnostic.expected} expected samples have data.`);
     const details = card.append("details");
     details.append("summary").text("Show data counts");
     const counts = details.append("dl");
     const countRows = [
       { label: "Rows received", value: diagnostic.received, warning: false },
       { label: "Repeated rows", value: diagnostic.duplicateRows, warning: diagnostic.duplicateRows > 0 },
-      { label: "Missing positions", value: diagnostic.missing, warning: diagnostic.missing > 0 },
-      { label: "Longest gap", value: diagnostic.longestGap, warning: diagnostic.longestGap > 0 },
-      { label: "Filled positions", value: diagnostic.filled, warning: diagnostic.filled > 0 },
-      { label: "Excluded positions", value: diagnostic.excluded, warning: diagnostic.excluded > 0 },
+      { label: "Missing samples", value: diagnostic.missing, warning: diagnostic.missing > 0 },
+      { label: "Longest missing run", value: diagnostic.longestGap, warning: diagnostic.longestGap > 0 },
+      { label: "Filled samples", value: diagnostic.filled, warning: diagnostic.filled > 0 },
+      { label: "Skipped samples", value: diagnostic.excluded, warning: diagnostic.excluded > 0 },
     ];
     for (const { label, value, warning } of countRows) {
       counts.append("dt").classed("fobi-diagnostic-warning", warning).text(label);

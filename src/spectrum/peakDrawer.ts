@@ -126,7 +126,7 @@ export class PeakDrawer {
       startLabel: "Start ",
       startInputType: "number",
       startInputStep: "any",
-      spanLabel: "Span ",
+      spanLabel: "End ",
       spanInputMin: "0.0001",
       unitText: "",
       initialDisabled: true,
@@ -134,9 +134,9 @@ export class PeakDrawer {
       onOpen: () => this.syncPopoverInputs(),
       onApply: (dialog) => {
         const start = Number(dialog.startInput.property("value"));
-        const span = Number(dialog.spanInput.property("value"));
-        if (Number.isFinite(start) && Number.isFinite(span) && span > 0) {
-          callbacks.onApplyRange([start, start + span]);
+        const end = Number(dialog.spanInput.property("value"));
+        if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+          callbacks.onApplyRange([start, end]);
         }
       },
     });
@@ -277,7 +277,7 @@ export class PeakDrawer {
     if (this.disposed || !this.zoomState) return;
     const fmt = (value: number) => String(Number(value.toPrecision(4)));
     this.rangeDialog.startInput.property("value", fmt(this.zoomState.domain[0]));
-    this.rangeDialog.spanInput.property("value", fmt(this.zoomState.domain[1] - this.zoomState.domain[0]));
+    this.rangeDialog.spanInput.property("value", fmt(this.zoomState.domain[1]));
     this.rangeDialog.unit?.text(this.zoomState.unit);
   }
 
